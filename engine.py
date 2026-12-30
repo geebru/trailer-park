@@ -2012,8 +2012,79 @@ def format_selector(height, ext):
     )
 
 
+# Failures that may pass by themselves. A video that is gone, a bot check, a full disk or our own
+# DOWNLOAD_TIMEOUT_SECONDS will not, so those are not retried.
+TEMPORARY_ERROR_PATTERNS = (
+    "http error 429",
+    "too many requests",
+    "rate-limit",
+    "http error 500",
+    "http error 502",
+    "http error 503",
+    "http error 504",
+    "read timed out",
+    "connection timed out",
+    "operation timed out",
+    "connection reset",
+    "connection refused",
+    "remote end closed connection",
+    "temporary failure in name resolution",
+    "network is unreachable",
+    "incompleteread",
+)
+RETRY_DELAYS_SECONDS = (10, 30)
+BATCH_DOWNLOAD_GAP_SECONDS = 5      # between the starts of a batch's downloads
+
+_batch_pace_lock = threading.Lock()
+_next_batch_download = 0.0
+
+
+def download_is_temporary(error):
+    text = str(error or "").lower()
+    return any(pattern in text for pattern in TEMPORARY_ERROR_PATTERNS)
+
+
+def wait_unless_cancelled(seconds):
+    """Sleep in short steps. False if the job was cancelled meanwhile."""
+    until = time.monotonic() + seconds
+    while not job_cancelled():
+        left = until - time.monotonic()
+        if left <= 0:
+            return True
+        time.sleep(min(left, 0.25))
+    return False
+
+
+def pace_batch_download():
+    """Space out a batch's downloads so YouTube is not hit all at once. False if cancelled."""
+    global _next_batch_download
+    if not getattr(current_sink(), "batch", None):
+        return True
+    with _batch_pace_lock:
+        now = time.monotonic()
+        start = max(now, _next_batch_download)
+        _next_batch_download = start + BATCH_DOWNLOAD_GAP_SECONDS
+    if start > now:
+        log_step(f"Pausing {start - now:.0f}s between batch downloads.")
+    return wait_unless_cancelled(start - now)
+
+
 def download(yt_id, out_path_noext):
-    """Download atomically, using the cookies file when there is one."""
+    """Download, retrying failures that may be temporary."""
+    cancelled = {"ok": False, "cancelled": True, "duration": 0, "error": "Cancelled."}
+    for delay in (*RETRY_DELAYS_SECONDS, None):
+        if not pace_batch_download():
+            return cancelled
+        result = download_once(yt_id, out_path_noext)
+        if result["ok"] or result.get("cancelled") or delay is None or not download_is_temporary(result["error"]):
+            return result
+        log_step(f"{short_ytdlp_error(result['error'])} — retrying in {delay}s.", level=logging.WARNING)
+        if not wait_unless_cancelled(delay):
+            return cancelled
+
+
+def download_once(yt_id, out_path_noext):
+    """One atomic download attempt, using the cookies file when there is one."""
     try:
         with ytdlp_cookie_args() as cookie_args:
             return download_with(yt_id, out_path_noext, cookie_args)

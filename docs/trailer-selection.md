@@ -23,6 +23,10 @@
 
 Downloads go to a temporary file and replace an existing trailer only after they succeed.
 
+## Retries
+
+A download that fails for a reason that may pass (rate limiting, a server error, a dropped or timed-out connection) is tried again after 10 seconds and once more after 30. An unavailable video, a bot check or a disk problem is not retried. **Cancel** works during the wait.
+
 ## yt-dlp
 
 **Settings → Downloads** shows the active yt-dlp version and whether a newer one is available. Trailer Park checks the official yt-dlp releases about once a day, but never installs automatically. **Update** downloads the official release file, verifies it against the release `SHA2-256SUMS`, and stores it at `/config/bin/yt-dlp`. That copy is used immediately and after the container is recreated. The version bundled in the image stays as the fallback.
