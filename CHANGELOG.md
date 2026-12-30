@@ -1,5 +1,79 @@
 # Trailer Park — Changelog
 
+## [0.12.0](https://github.com/geebru/trailer-park/compare/v0.11.0...v0.12.0) (2026-11-10)
+
+
+### ✨ Features
+
+* **shell:** add footer with a link to GitHub ([#93](https://github.com/geebru/trailer-park/issues/93)) ([0779867](https://github.com/geebru/trailer-park/commit/0779867e1fdefc67dbbf80c19aa0d28ebe03fde0))
+
+
+### 🐛 Bug fixes
+
+* **engine:** refresh the cached title after a watcher download ([#92](https://github.com/geebru/trailer-park/issues/92)) ([f157263](https://github.com/geebru/trailer-park/commit/f15726381287f0abc1908d68b8a883e29dc3cc83)), closes [#90](https://github.com/geebru/trailer-park/issues/90)
+
+
+### 📝 Documentation
+
+* **readme:** say user: must match the owner of the media ([#79](https://github.com/geebru/trailer-park/issues/79)) ([0f1f76e](https://github.com/geebru/trailer-park/commit/0f1f76e4c87565cfc62fece7c74e687f2b65674b))
+
+## [0.11.0](https://github.com/geebru/trailer-park/compare/v0.10.0...v0.11.0) (2026-11-08)
+
+
+### ✨ Features
+
+* **engine:** add a setting to skip unmonitored titles ([#67](https://github.com/geebru/trailer-park/issues/67)) ([dc86d14](https://github.com/geebru/trailer-park/commit/dc86d143bc71e385c9b218f71a7b1e6625b1d1ad))
+* **engine:** log the language of the chosen trailer ([#72](https://github.com/geebru/trailer-park/issues/72)) ([e43f72d](https://github.com/geebru/trailer-park/commit/e43f72d87dae18b1794049820eb3f594ad1f777e)), closes [#7](https://github.com/geebru/trailer-park/issues/7)
+* **settings:** expose and explain the TV season fallback setting ([#66](https://github.com/geebru/trailer-park/issues/66)) ([925adc6](https://github.com/geebru/trailer-park/commit/925adc6e263174ee1df47be1bf760d95614d0e3b))
+* **settings:** use /config/cookies.txt for restricted videos ([#68](https://github.com/geebru/trailer-park/issues/68)) ([b65c09c](https://github.com/geebru/trailer-park/commit/b65c09c61dc36242ecf880e91fc55f521af7e962)), closes [#16](https://github.com/geebru/trailer-park/issues/16)
+* **trailers:** add ability to ignore missing trailers ([#73](https://github.com/geebru/trailer-park/issues/73)) ([d1e5d07](https://github.com/geebru/trailer-park/commit/d1e5d07e6d597032f31c69cafacfd55ce847cbae))
+* **trailers:** grab hand-picked titles as one batch ([#74](https://github.com/geebru/trailer-park/issues/74)) ([2d08713](https://github.com/geebru/trailer-park/commit/2d08713794af96d23559d50e20d7e350da737128))
+
+
+### 📝 Documentation
+
+* shorten the README, move detail to docs/ and add screenshots ([36fdb84](https://github.com/geebru/trailer-park/commit/36fdb842d124d717e445b15b57e7af685e4b6c56)), closes [#11](https://github.com/geebru/trailer-park/issues/11)
+* shorten the README, move detail to docs/, add screenshots ([#76](https://github.com/geebru/trailer-park/issues/76)) ([36fdb84](https://github.com/geebru/trailer-park/commit/36fdb842d124d717e445b15b57e7af685e4b6c56))
+
+
+### Other changes
+
+* **dev:** serve axe from the app origin ([#71](https://github.com/geebru/trailer-park/issues/71)) ([d1d6eb6](https://github.com/geebru/trailer-park/commit/d1d6eb6d4ea66af78073207b4852c04b02536791)), closes [#69](https://github.com/geebru/trailer-park/issues/69)
+
+## [0.10.0](https://github.com/geebru/trailer-park/compare/v0.9.0...v0.10.0) (2026-11-08)
+
+
+### ⚠ BREAKING CHANGES
+
+* **api:** Requests with an unexpected Host header now get 421. If you open Trailer Park by your own domain, a reverse proxy name or a Tailscale name, add it to ALLOWED_HOSTS (comma separated, *.example.com allowed) and restart; IP addresses, localhost, short LAN names and .local, .lan and .home.arpa names need nothing.
+
+### ✨ Features
+
+* **activity:** log Sync now checks, including failures ([#41](https://github.com/geebru/trailer-park/issues/41)) ([e6d3537](https://github.com/geebru/trailer-park/commit/e6d3537b75302d6204b667b1fccbae52050bb558))
+
+
+### 🐛 Bug fixes
+
+* **api:** reject requests with an unexpected Host header ([#64](https://github.com/geebru/trailer-park/issues/64)) ([1f2e66d](https://github.com/geebru/trailer-park/commit/1f2e66de9254d1fa8963b973f554367ecda5cf02)), closes [#47](https://github.com/geebru/trailer-park/issues/47)
+* **api:** send security headers ([#63](https://github.com/geebru/trailer-park/issues/63)) ([c059145](https://github.com/geebru/trailer-park/commit/c059145f37acf1a477bb3f37203fe3bfd6d9d9e8)), closes [#48](https://github.com/geebru/trailer-park/issues/48)
+* **docker:** make the image work when run as a non-root user ([#65](https://github.com/geebru/trailer-park/issues/65)) ([e04aa2a](https://github.com/geebru/trailer-park/commit/e04aa2abd1d3855c4a8e4c3f70ac4b20533aa4b0)), closes [#49](https://github.com/geebru/trailer-park/issues/49)
+* **engine:** keep secrets out of logs, Activity and error text ([#56](https://github.com/geebru/trailer-park/issues/56)) ([14d6ea3](https://github.com/geebru/trailer-park/commit/14d6ea3eed5a88ebee04c3b94b7ab36b6c698a43)), closes [#50](https://github.com/geebru/trailer-park/issues/50)
+* **settings:** accept only Discord webhook URLs ([#55](https://github.com/geebru/trailer-park/issues/55)) ([1e49792](https://github.com/geebru/trailer-park/commit/1e49792ce554663b5d07606a16bc1216648cf903))
+* **settings:** require the API key again when an Arr URL changes ([#61](https://github.com/geebru/trailer-park/issues/61)) ([d8678d8](https://github.com/geebru/trailer-park/commit/d8678d838ead2501e367a09f72e62f8344ed1d64)), closes [#45](https://github.com/geebru/trailer-park/issues/45)
+* **trailers:** switch list layout by panel width ([#62](https://github.com/geebru/trailer-park/issues/62)) ([1aa2684](https://github.com/geebru/trailer-park/commit/1aa2684b1bf51b291dc794ab3b4e8ba2c53f4fde))
+
+
+### 📝 Documentation
+
+* add an AI disclaimer to the README ([#43](https://github.com/geebru/trailer-park/issues/43)) ([ce7d952](https://github.com/geebru/trailer-park/commit/ce7d9529a1091b2093747f8ebe105d9c76ef9aea))
+* add SECURITY.md and say what the app does and does not protect ([#60](https://github.com/geebru/trailer-park/issues/60)) ([1d8681d](https://github.com/geebru/trailer-park/commit/1d8681dde1d030a7049e9e35ee081a74fa2cb96e))
+* add the MIT license and third-party notices ([#40](https://github.com/geebru/trailer-park/issues/40)) ([d4b3d6f](https://github.com/geebru/trailer-park/commit/d4b3d6f98181758cda88133c6b8c0adf9717d952))
+
+
+### Other changes
+
+* stop signing agent commits ([#58](https://github.com/geebru/trailer-park/issues/58)) ([87e1fb7](https://github.com/geebru/trailer-park/commit/87e1fb7e3ea8638a443df4e6e87b9a15cf2df8c1))
+
 ## [0.9.0](https://github.com/geebru/trailer-park/compare/v0.8.0...v0.9.0) (2026-11-04)
 
 

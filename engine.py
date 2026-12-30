@@ -12,11 +12,14 @@ import datetime as dt
 import fcntl
 import glob
 import hashlib
+import ipaddress
 import json
 import logging
 import os
 import re
+import shutil
 import subprocess
+import tempfile
 import threading
 import time
 import urllib.parse
@@ -33,7 +36,7 @@ logging.basicConfig(
 )
 log = logging.getLogger(__name__)
 
-APP_VERSION = "0.9.0"  # x-release-please-version
+APP_VERSION = "0.12.0"  # x-release-please-version
 
 
 # ── Paths / persistent state ──────────────────────────────────────────────
@@ -56,9 +59,19 @@ YTDLP_STATUS_FILE = os.environ.get(
     "YTDLP_STATUS_FILE",
     os.path.join(CONFIG_DIR, "ytdlp-status.json")
 )
+# Optional Netscape cookies file for age-restricted or region-gated videos.
+# Fixed name, no setting: drop it in /config. The contents are only copied for yt-dlp, never parsed or logged.
+YTDLP_COOKIES_FILE = os.environ.get(
+    "YTDLP_COOKIES_FILE",
+    os.path.join(CONFIG_DIR, "cookies.txt")
+)
 YTDLP_CHECK_INTERVAL_SECONDS = 24 * 60 * 60
 YTDLP_MONITOR_INTERVAL_SECONDS = 60 * 60
 
+IGNORED_FILE = os.environ.get(
+    "IGNORED_FILE",
+    os.path.join(CONFIG_DIR, "ignored.json")
+)
 WATCH_STATE_FILE = os.environ.get(
     "WATCH_STATE_FILE",
     os.path.join(CONFIG_DIR, "watch-state.json")
@@ -117,7 +130,9 @@ DEFAULT_SETTINGS = {
     # TV shows with no show-level trailer: off | first | latest season.
     "season_fallback": os.environ.get("SEASON_FALLBACK", "first"),
     # Search YouTube directly when TMDB has no usable trailer: off | on.
-    "youtube_search": os.environ.get("YOUTUBE_SEARCH", "off")
+    "youtube_search": os.environ.get("YOUTUBE_SEARCH", "off"),
+    # Automatic and batch grabs skip titles the Arr has unmonitored: off | on.
+    "only_monitored": os.environ.get("ONLY_MONITORED", "off")
 }
 
 SETTINGS_LOCK = threading.RLock()
@@ -126,6 +141,7 @@ LOCAL_ACTIVITY_LOCK = threading.RLock()
 YTDLP_STATUS_LOCK = threading.RLock()
 BACKGROUND_JOBS_LOCK = threading.RLock()
 WATCH_LOCK = threading.RLock()
+IGNORED_LOCK = threading.RLock()
 BACKGROUND_JOBS_STARTED = False
 
 
@@ -224,6 +240,94 @@ def cfg_list(key):
 def get_connections():
     with SETTINGS_LOCK:
         return deepcopy(SETTINGS.get("arr_connections", []))
+
+
+# ── Keeping secrets out of logs, Activity and error text ─────────────────
+#
+# The API never returns a stored secret, but one can still end up in text that was
+# not meant as output: a log line, an Activity entry, a job log streamed to the
+# browser, a watcher or batch error, an exception message. redact_secrets() replaces
+# every configured secret in such text, and is applied where that text is written
+# (the logging handler, log_step, record_activity, the watcher, API error replies).
+
+REDACTED = "[redacted]"
+MIN_SECRET_LENGTH = 6      # shorter values would also match ordinary words
+
+
+def secret_values():
+    """Every configured secret, longest first: the TMDB token, the Discord webhook
+    URL and its token on its own, each Arr API key, and any password in an Arr URL."""
+    values = {str(cfg(key) or "") for key in SECRET_SETTING_KEYS}
+    try:
+        parts = urllib.parse.urlparse(str(cfg("discord_webhook_url") or "")).path.strip("/").split("/")
+    except ValueError:
+        parts = []
+    if len(parts) >= 4 and parts[-2].isdigit():
+        values.add(parts[-1])           # the token, in case it is logged on its own
+    for connection in get_connections():
+        values.add(str(connection.get("api_key") or ""))
+        try:
+            values.add(urllib.parse.urlsplit(str(connection.get("url") or "")).password or "")
+        except ValueError:
+            pass
+    return sorted((v for v in values if len(v) >= MIN_SECRET_LENGTH), key=len, reverse=True)
+
+
+def redact_secrets(text):
+    """`text` with every configured secret replaced by [redacted]."""
+    if not text:
+        return text
+    text = str(text)
+    for value in secret_values():
+        text = text.replace(value, REDACTED)
+    return text
+
+
+def redact_value(value):
+    """redact_secrets() applied to every string inside a dict or list."""
+    if isinstance(value, str):
+        return redact_secrets(value)
+    if isinstance(value, dict):
+        return {key: redact_value(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [redact_value(item) for item in value]
+    return value
+
+
+def strip_url_credentials(url):
+    """`url` without any username or password."""
+    try:
+        parts = urllib.parse.urlsplit(url)
+        if parts.username is None and parts.password is None:
+            return url
+        host = parts.hostname or ""
+        if ":" in host:
+            host = f"[{host}]"
+        port = f":{parts.port}" if parts.port else ""
+        return parts._replace(netloc=f"{host}{port}").geturl()
+    except ValueError:
+        return url
+
+
+class RedactingFilter(logging.Filter):
+    """Redacts secrets from every record before any handler writes it, including
+    the text of a traceback."""
+
+    def filter(self, record):
+        try:
+            record.msg = redact_secrets(record.getMessage())
+            record.args = ()
+            if record.exc_info:
+                record.exc_text = redact_secrets(
+                    logging.Formatter().formatException(record.exc_info))
+                record.exc_info = None
+        except Exception:       # never let logging itself fail
+            pass
+        return True
+
+
+for _handler in logging.getLogger().handlers:
+    _handler.addFilter(RedactingFilter())
 
 
 def get_libraries():
@@ -370,6 +474,10 @@ def validate_settings_scalars(values):
     if youtube_search not in ("off", "on"):
         raise ValueError("YouTube search fallback must be on or off.")
 
+    only_monitored = str(values.get("only_monitored", "off")).strip().lower()
+    if only_monitored not in ("off", "on"):
+        raise ValueError("Only grab monitored titles must be on or off.")
+
     season_fallback = str(values.get("season_fallback", "first")).strip().lower()
     if season_fallback not in SEASON_FALLBACK_MODES:
         raise ValueError("Season fallback must be off, first or latest.")
@@ -396,6 +504,7 @@ def validate_settings_scalars(values):
         "watch_interval_minutes": watch_interval,
         "season_fallback": season_fallback,
         "youtube_search": youtube_search,
+        "only_monitored": only_monitored,
         "trailer_folder": trailer_folder,
         "filename_template": filename_template,
         "preferred_terms": str(values.get("preferred_terms", "")).strip(),
@@ -411,6 +520,72 @@ def safe_under_media_root(path, media_root=None):
         raise ValueError(f"Rejected out-of-bounds path: {path}")
 
     return resolved
+
+
+def url_origin(url):
+    """(scheme, host, port) of a URL, to tell whether two URLs reach the same server.
+    None if it cannot be parsed."""
+    try:
+        parts = urllib.parse.urlsplit(str(url or "").strip())
+        port = parts.port or {"http": 80, "https": 443}.get(parts.scheme)
+    except ValueError:
+        return None
+    return (parts.scheme.lower(), (parts.hostname or "").lower(), port)
+
+
+# ── Host header allowlist (DNS rebinding) ─────────────────────────────────
+# With no login, a web page on another site could point its own domain at this app and make the
+# browser treat /api as same-origin. The browser still sends that domain as the Host header, so
+# names we did not expect are refused. By default that is anything but: localhost, IP addresses
+# (a browser cannot rebind one), single-label names such as "gaming-pc" (cannot be a public domain)
+# and the LAN-only suffixes below. ALLOWED_HOSTS adds more.
+
+LAN_HOST_SUFFIXES = (".local", ".lan", ".home.arpa")
+_HOSTNAME = re.compile(r"^[a-z0-9_-]+(\.[a-z0-9_-]+)*$")
+
+
+def parse_allowed_hosts(value):
+    """ALLOWED_HOSTS: comma separated names, each exact or "*.example.com". Lower-cased."""
+    return tuple(h.strip().lower() for h in str(value or "").split(",") if h.strip())
+
+
+ALLOWED_HOSTS = parse_allowed_hosts(os.environ.get("ALLOWED_HOSTS", ""))
+
+
+def host_name(host_header):
+    """The host name in a Host header: lower-case, no port, no IPv6 brackets, no trailing dot.
+    "" if it makes no sense."""
+    host = str(host_header or "").strip().lower()
+    if host.startswith("["):                                  # "[::1]:8080"
+        name, bracket, rest = host[1:].partition("]")
+        return name if bracket and (rest == "" or re.fullmatch(r":\d+", rest)) else ""
+    name, sep, port = host.partition(":")                     # names and IPv4 hold one colon at most
+    if sep and not port.isdigit():
+        return ""
+    return name.rstrip(".")
+
+
+def host_allowed(host_header, extra=None):
+    """True if a request with this Host header may be served."""
+    name = host_name(host_header)
+    if not name:
+        return False
+    try:
+        ipaddress.ip_address(name)
+        return True
+    except ValueError:
+        pass
+    if not _HOSTNAME.match(name):
+        return False
+    if name == "localhost" or "." not in name or name.endswith(LAN_HOST_SUFFIXES):
+        return True
+    for allowed in (ALLOWED_HOSTS if extra is None else extra):
+        if allowed.startswith("*."):
+            if name.endswith(allowed[1:]):                    # "*.example.com" is not "example.com"
+                return True
+        elif name == allowed:
+            return True
+    return False
 
 
 def validate_connections(connections, existing_connections=None):
@@ -448,7 +623,12 @@ def validate_connections(connections, existing_connections=None):
 
         parsed = urllib.parse.urlparse(url)
         if parsed.scheme not in ("http", "https") or not parsed.netloc:
-            raise ValueError(f"Invalid URL for {name}: {url}")
+            raise ValueError(f"Invalid URL for {name}: {strip_url_credentials(url)}")
+        if parsed.username is not None or parsed.password is not None:
+            raise ValueError(
+                f"The URL for {name} must not contain a username or password. "
+                "Put the API key in the API key field."
+            )
 
         existing = existing_by_id.get(connection_id, {})
         clear_key = bool(raw.get("clear_api_key"))
@@ -460,6 +640,13 @@ def validate_connections(connections, existing_connections=None):
             api_key = submitted_key
         else:
             api_key = str(existing.get("api_key", "") or "")
+            # A blank key means "keep the saved one", but the saved key must only
+            # ever be sent to the server it was saved for.
+            if api_key and url_origin(url) != url_origin(existing.get("url")):
+                raise ValueError(
+                    f"The URL for {name} points to a different server, so enter its "
+                    "API key again. The saved key is only sent to the server it was saved for."
+                )
 
         cleaned.append({
             "id": connection_id,
@@ -491,7 +678,7 @@ def record_activity(event):
         "id": uuid.uuid4().hex,
         "timestamp": utc_now(),
         "app_version": APP_VERSION,
-        **event
+        **redact_value(event)
     }
 
     os.makedirs(os.path.dirname(ACTIVITY_FILE) or CONFIG_DIR, exist_ok=True)
@@ -537,6 +724,7 @@ ACTIVITY_KINDS = {
     "grab": "grab", "force": "grab", "rename": "rename", "delete": "delete",
     "batch": "batch", "batch cancelled": "batch", "batch finished": "batch",
     "yt-dlp update": "ytdlp", "cleanup": "cleanup", "sync": "sync",
+    "ignore": "ignore", "unignore": "ignore",
 }
 
 
@@ -699,6 +887,85 @@ def update_trailer_metadata(trailer_path, metadata=None, remove=False):
         os.replace(temp_path, TRAILER_METADATA_FILE)
 
 
+# ── Ignored titles ────────────────────────────────────────────────────────
+#
+# A title the owner does not want a trailer for. The flag only matters while
+# the title has no trailer file: ignored titles drop out of the Missing view,
+# its counts, "Grab missing" batches and the watcher. A manual Grab still works.
+# Stored by Arr connection and item id, with the title so the Settings list
+# does not depend on the Arr being reachable.
+
+def ignored_key(connection_id, item_id):
+    return f"{connection_id}:{item_id}"
+
+
+def load_ignored():
+    """{key: {connection_id, id, title, year, ignored_at}}."""
+    with IGNORED_LOCK:
+        try:
+            with open(IGNORED_FILE, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            return data if isinstance(data, dict) else {}
+        except FileNotFoundError:
+            return {}
+        except Exception as e:      # noqa: BLE001
+            log.warning(f"Could not read ignored titles: {e}")
+            return {}
+
+
+def set_ignored(connection_id, item_id, ignored, title="", year=None):
+    """Ignore or un-ignore one title. Returns whether anything changed."""
+    key = ignored_key(connection_id, item_id)
+    with IGNORED_LOCK:
+        data = load_ignored()
+        if ignored:
+            if key in data:
+                return False
+            data[key] = {"connection_id": connection_id, "id": item_id,
+                         "title": title, "year": year, "ignored_at": utc_now()}
+        elif data.pop(key, None) is None:
+            return False
+        os.makedirs(os.path.dirname(IGNORED_FILE) or CONFIG_DIR, exist_ok=True)
+        temp_path = f"{IGNORED_FILE}.tmp"
+        with open(temp_path, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=2, ensure_ascii=False)
+            f.write("\n")
+        os.replace(temp_path, IGNORED_FILE)
+    return True
+
+
+def ignore_item(connection_id, item_id, ignored, title="", year=None):
+    """set_ignored plus an Activity entry when the state really changed."""
+    changed = set_ignored(connection_id, item_id, ignored, title, year)
+    if changed:
+        connection = get_connection(connection_id) or {}
+        record_activity({
+            "source": "Web UI", "status": "success",
+            "action": "ignore" if ignored else "unignore",
+            "arr_type": connection.get("type", ""),
+            "connection_id": connection_id, "connection": connection.get("name", ""),
+            "item_id": item_id, "title": title, "year": year or "",
+            "detail": "Ignored: no trailer wanted." if ignored else "No longer ignored."})
+    return changed
+
+
+def is_ignored(connection_id, item_id):
+    return ignored_key(connection_id, item_id) in load_ignored()
+
+
+def ignored_list():
+    """Ignored titles of connections that still exist, for Settings, sorted by title."""
+    names = {c["id"]: c for c in get_connections()}
+    out = []
+    for entry in load_ignored().values():
+        connection = names.get(entry.get("connection_id"))
+        if connection:
+            out.append({**entry, "connection_name": connection.get("name", ""),
+                        "type": "movie" if connection.get("type") == "radarr" else "series"})
+    out.sort(key=lambda e: (str(e.get("title", "")).lower(), str(e.get("year") or "")))
+    return out
+
+
 # ── HTTP helpers ──────────────────────────────────────────────────────────
 
 def json_get(url, headers=None, timeout=20):
@@ -724,9 +991,54 @@ def arr_get(connection, path):
     )
 
 
+DISCORD_WEBHOOK_HOSTS = (
+    "discord.com", "ptb.discord.com", "canary.discord.com", "discordapp.com",
+)
+DISCORD_WEBHOOK_PATH = re.compile(r"/api(/v\d+)?/webhooks/\d+/[\w-]+/?")
+
+
+def validate_discord_webhook(url):
+    """Return the webhook URL if it is a real Discord webhook, else raise ValueError.
+    The message never repeats the URL: its token is the secret."""
+    url = str(url or "").strip()
+    if not url:
+        return ""
+    try:
+        parsed = urllib.parse.urlparse(url)
+        port = parsed.port
+    except ValueError:
+        parsed, port = None, None
+    if (
+        not parsed
+        or parsed.scheme != "https"
+        or (parsed.hostname or "").lower() not in DISCORD_WEBHOOK_HOSTS
+        or port not in (None, 443)
+        or parsed.username is not None
+        or parsed.password is not None
+        or not DISCORD_WEBHOOK_PATH.fullmatch(parsed.path)
+    ):
+        raise ValueError(
+            "That is not a Discord webhook URL. It should start with "
+            "https://discord.com/api/webhooks/"
+        )
+    return url
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """A webhook has no reason to redirect, and following one would send the
+    message (and the secret URL's trust) somewhere else."""
+
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+_webhook_opener = urllib.request.build_opener(_NoRedirect)
+
+
 def send_discord(webhook_url, color, title, body):
     if not webhook_url:
         raise RuntimeError("Discord webhook is not configured.")
+    webhook_url = validate_discord_webhook(webhook_url)
 
     payload = json.dumps({
         "embeds": [{
@@ -746,7 +1058,7 @@ def send_discord(webhook_url, color, title, body):
         method="POST"
     )
 
-    with urllib.request.urlopen(req, timeout=10) as resp:
+    with _webhook_opener.open(req, timeout=10) as resp:
         return resp.status
 
 
@@ -777,7 +1089,7 @@ def notify(color, title, body, event=None):
         return
 
     try:
-        send_discord(webhook_url, color, title, body)
+        send_discord(webhook_url, color, redact_secrets(title), redact_secrets(body))
     except Exception as e:
         log.warning(f"Discord notification failed: {e}")
 
@@ -1301,6 +1613,47 @@ def ytdlp_binary():
     return "yt-dlp"
 
 
+class CookiesError(RuntimeError):
+    pass
+
+
+def cookies_status():
+    """Whether the cookies file is in use. Reports the path, never the contents."""
+    if not os.path.exists(YTDLP_COOKIES_FILE):
+        state = "none"
+    elif os.path.isfile(YTDLP_COOKIES_FILE) and os.access(YTDLP_COOKIES_FILE, os.R_OK):
+        state = "ok"
+    else:
+        state = "unreadable"
+    return {"path": YTDLP_COOKIES_FILE, "state": state}
+
+
+@contextlib.contextmanager
+def ytdlp_cookie_args():
+    """yt-dlp arguments for the cookies file, or none when there is no file.
+
+    yt-dlp rewrites its cookies file on exit, which fails on a read-only mount
+    and can corrupt the file when downloads run side by side, so each run gets
+    a private copy (mode 0600) that is removed afterwards."""
+    if cookies_status()["state"] == "none":
+        yield []
+        return
+    fd, temp_path = tempfile.mkstemp(prefix="trailer-park-cookies-")
+    try:
+        try:
+            with os.fdopen(fd, "wb") as out, open(YTDLP_COOKIES_FILE, "rb") as src:
+                shutil.copyfileobj(src, out)
+        except OSError as e:
+            raise CookiesError(
+                f"Cannot read the cookies file at {YTDLP_COOKIES_FILE} "
+                f"({e.strerror or 'unreadable'}). Fix its permissions, make it a file, or remove it."
+            ) from None
+        yield ["--cookies", temp_path]
+    finally:
+        with contextlib.suppress(OSError):
+            os.remove(temp_path)
+
+
 def command_version(binary):
     try:
         result = subprocess.run(
@@ -1410,7 +1763,7 @@ def check_and_store_latest_ytdlp():
     except Exception as e:
         status.update({
             "last_attempted": attempted,
-            "last_error": str(e)
+            "last_error": redact_secrets(str(e))
         })
         save_ytdlp_status(status)
         raise
@@ -1433,6 +1786,7 @@ def ytdlp_ui_status():
     return {
         **versions,
         **status,
+        "cookies": cookies_status(),
         "up_to_date": bool(latest) and versions.get("active") == latest
     }
 
@@ -1577,7 +1931,7 @@ def job_cancelled():
 
 def log_step(text, stream="app", level=logging.INFO):
     """Log to the container log and, inside a job, to the job's output."""
-    text = str(text).rstrip()
+    text = redact_secrets(str(text).rstrip())
     if not text:
         return
     if not (stream == "yt-dlp" and PROGRESS_RE.match(text)):
@@ -1659,6 +2013,15 @@ def format_selector(height, ext):
 
 
 def download(yt_id, out_path_noext):
+    """Download atomically, using the cookies file when there is one."""
+    try:
+        with ytdlp_cookie_args() as cookie_args:
+            return download_with(yt_id, out_path_noext, cookie_args)
+    except CookiesError as e:
+        return {"ok": False, "duration": 0, "error": str(e)}
+
+
+def download_with(yt_id, out_path_noext, cookie_args):
     """Download atomically. Existing trailer stays in place until success."""
 
     directory = os.path.dirname(out_path_noext)
@@ -1679,6 +2042,7 @@ def download(yt_id, out_path_noext):
         ext,
         "--no-playlist",
         "--newline",
+        *cookie_args,
         "-o",
         f"{temp_base}.%(ext)s",
         f"https://www.youtube.com/watch?v={yt_id}"
@@ -2373,15 +2737,17 @@ def wrong_year_in(name, year_text, title=""):
 
 def run_ytdlp_search(query, count=SEARCH_RESULTS):
     """Return YouTube search entries (metadata only, nothing downloaded)."""
-    cmd = [
-        ytdlp_binary(),
-        "--flat-playlist",
-        "--dump-single-json",
-        "--no-warnings",
-        f"ytsearch{count}:{query}"
-    ]
     try:
-        result = subprocess.run(cmd, capture_output=True, text=True, timeout=90)
+        with ytdlp_cookie_args() as cookie_args:
+            cmd = [
+                ytdlp_binary(),
+                "--flat-playlist",
+                "--dump-single-json",
+                "--no-warnings",
+                *cookie_args,
+                f"ytsearch{count}:{query}"
+            ]
+            result = subprocess.run(cmd, capture_output=True, text=True, timeout=90)
     except subprocess.TimeoutExpired:
         raise RuntimeError("YouTube search timed out.")
     if result.returncode != 0:
@@ -2525,12 +2891,22 @@ def short_ytdlp_error(error):
     return (errors[-1] if errors else (lines[-1] if lines else "yt-dlp failed."))[:300]
 
 
+def language_label(candidate):
+    """TMDB language tag of a candidate, for logs and Activity."""
+    if candidate.get("via_search"):
+        return "unknown"
+    return candidate.get("language") or "untagged"
+
+
 def try_candidates(candidates, out, attempts):
     """Download the first available candidate. Returns (result, best)."""
     result, best = None, None
     for candidate in candidates[:MAX_CANDIDATE_ATTEMPTS]:
         best = candidate
-        log_step(f"Trying {candidate['name']} ({candidate['key']})")
+        log_step(
+            f"Trying {candidate['name']} ({candidate['key']}, "
+            f"language: {language_label(candidate)})"
+        )
         result = download(candidate["key"], out)
         if result.get("cancelled"):
             break
@@ -2635,7 +3011,8 @@ def handle_grab(title, year, tmdb_id, media_type, folder_path, dry_run=False,
     if dry_run:
         for candidate in scored:
             log.info(
-                f"  [+{candidate['score']}] {candidate['name']} — "
+                f"  [+{candidate['score']}] {candidate['name']} "
+                f"({language_label(candidate)}) — "
                 f"https://youtu.be/{candidate['key']}"
                 + (" (YouTube search)" if candidate.get("via_search") else "")
             )
@@ -2679,6 +3056,10 @@ def handle_grab(title, year, tmdb_id, media_type, folder_path, dry_run=False,
         if via_search:
             channel = best.get("channel") or "unknown channel"
             notes.append(f"found via YouTube search ('{search_info.get('search_query', '')}', {channel})")
+        notes.append(f"language: {language_label(best)}")
+        season_source = str(fetch_info.get("source", ""))
+        if not via_search and season_source.startswith("season "):
+            notes.append(f"trailer from {season_source} of the show")
         if skipped:
             notes.append(
                 f"skipped {len(skipped)} unavailable: "
@@ -2696,6 +3077,7 @@ def handle_grab(title, year, tmdb_id, media_type, folder_path, dry_run=False,
             "tmdb_type": "YouTube search" if via_search else best.get("type", ""),
             "score": best["score"],
             "matched_terms": best.get("matched_terms", []),
+            "language": language_label(best),
             "downloaded_at": utc_now(),
             "download_source": context.get("source", "automatic"),
             "library_id": context.get("library_id", ""),
@@ -2722,6 +3104,7 @@ def handle_grab(title, year, tmdb_id, media_type, folder_path, dry_run=False,
             "youtube_id": best["key"],
             "trailer_name": best["name"],
             "score": best["score"],
+            "language": language_label(best),
             "duration": result["duration"],
             "saved_to": trailer_path,
             "via_search": via_search,
@@ -2734,6 +3117,7 @@ def handle_grab(title, year, tmdb_id, media_type, folder_path, dry_run=False,
             "status": "downloaded",
             "trailer": best["name"],
             "score": best["score"],
+            "language": language_label(best),
             "via_search": via_search,
             "saved_to": trailer_path
         }, 200
@@ -3054,7 +3438,7 @@ def run_batch_task(task):
         log.exception(f"Batch grab failed for {label}")
         with BATCH_LOCK:
             BATCH_STATE["failed"] += 1
-            BATCH_STATE["last_error"] = f"{label}: {e}"
+            BATCH_STATE["last_error"] = redact_secrets(f"{label}: {e}")
 
     finally:
         with BATCH_LOCK:
@@ -3230,13 +3614,30 @@ def library_for_item(connection_id, item_path):
     return None
 
 
+def skips_unmonitored(item):
+    """True when "Only grab monitored titles" is on and the Arr has this title unmonitored.
+    Applies to the watcher and batches; grabbing by hand is never blocked."""
+    return (
+        str(cfg("only_monitored") or "off").strip().lower() == "on"
+        and not item.get("monitored", True)
+    )
+
+
 def watcher_grab(connection, item, reason):
     """Grab one item found by the watcher. Returns the result status."""
+
+    if skips_unmonitored(item):
+        log.info(f"Watcher: {item['title']} is unmonitored, skipping.")
+        return "unmonitored"
 
     library = library_for_item(connection.get("id"), item.get("path", ""))
     if not library:
         log.info(f"Watcher: {item['title']} is outside every library, skipping.")
         return "outside_library"
+
+    if is_ignored(connection.get("id"), item.get("id")):
+        log.info(f"Watcher: {item['title']} is ignored, skipping.")
+        return "ignored"
 
     context = context_for_item(item, library, "API watcher")
     context["watch_reason"] = reason
@@ -3375,6 +3776,11 @@ def record_sync(connection, conn_state, detail, status="success"):
     })
 
 
+# Set by library_cache.start(): called with (connection_id, item_id) after the watcher
+# changed an item's trailer files, so the cached snapshot is not left stale.
+on_item_changed = None
+
+
 def watch_connection(connection, state, manual=False):
     connection_id = connection.get("id")
     conn_state = state.setdefault(connection_id, {})
@@ -3390,7 +3796,7 @@ def watch_connection(connection, state, manual=False):
             return
     except Exception as e:
         conn_state["last_check"] = utc_now()
-        conn_state["last_error"] = str(e)[:300]
+        conn_state["last_error"] = redact_secrets(str(e))[:300]
         log.warning(f"Watcher: {connection.get('name', connection_id)} check failed: {e}")
         if manual:
             record_sync(connection, conn_state, f"Check failed: {str(e)[:300]}", status="error")
@@ -3423,6 +3829,11 @@ def watch_connection(connection, state, manual=False):
         except Exception as e:
             log.error(f"Watcher grab failed for {item.get('title')}: {e}")
             status = "error"
+        if status == "downloaded" and on_item_changed:
+            try:
+                on_item_changed(connection_id, item["id"])
+            except Exception as e:      # noqa: BLE001 - a stale row must not stop the watcher
+                log.warning(f"Watcher: cache refresh failed for {item.get('title')}: {e}")
         conn_state["last_trigger"] = {
             "time": utc_now(),
             "event": reason,
@@ -3520,8 +3931,8 @@ def effective_secret(form, key):
 PUBLIC_SETTING_KEYS = (
     "media_root", "preferred_terms", "excluded_terms", "trailer_folder",
     "filename_template", "video_quality", "container", "max_concurrent_downloads",
-    "watch_interval_minutes", "youtube_search", "notify_success", "notify_failure",
-    "activity_retention_days",
+    "watch_interval_minutes", "youtube_search", "season_fallback", "only_monitored",
+    "notify_success", "notify_failure", "activity_retention_days",
 )
 SECRET_SETTING_KEYS = ("tmdb_api_key", "discord_webhook_url")
 
@@ -3554,6 +3965,8 @@ def apply_settings_update(body):
             update[key] = ""
         else:
             submitted = str(body.get(key, "") or "").strip()
+            if key == "discord_webhook_url" and submitted:
+                submitted = validate_discord_webhook(submitted)
             update[key] = submitted or str(cfg(key) or "")
 
     if "connections" in body:
@@ -3564,7 +3977,7 @@ def apply_settings_update(body):
 
 
 def test_service(service, body):
-    """Test TMDB or Discord with the submitted (or stored) secret, saving it on success."""
+    """Test TMDB or Discord with the submitted (or stored) secret. Saves nothing."""
     form = {k: v for k, v in body.items()}
     for key in SECRET_SETTING_KEYS:
         form[f"clear_{key}"] = "1" if body.get(f"clear_{key}") is True else ""
@@ -3589,7 +4002,7 @@ def connection_public(connection, watch_state=None):
         "id": connection_id,
         "name": connection.get("name", ""),
         "type": connection.get("type", "radarr"),
-        "url": connection.get("url", ""),
+        "url": strip_url_credentials(connection.get("url", "")),
         "configured": bool(connection.get("url") and connection.get("api_key")),
         "saved": True,
         "watch": {
@@ -3616,20 +4029,18 @@ def test_tmdb_connection(form):
     data = tmdb_get_with_token(token, "/configuration")
     if not data.get("images"):
         raise RuntimeError("TMDB returned an unexpected response.")
-    save_settings({"tmdb_api_key": token})
-    return "TMDB connected successfully. Settings saved."
+    return "TMDB connected successfully."
 
 
 def test_discord_connection(form):
-    webhook = effective_secret(form, "discord_webhook_url")
+    webhook = validate_discord_webhook(effective_secret(form, "discord_webhook_url"))
     send_discord(
         webhook,
         3066993,
         "🎬 Trailer Park connected",
         "Discord webhook test successful."
     )
-    save_settings({"discord_webhook_url": webhook})
-    return "Discord test message sent successfully. Settings saved."
+    return "Discord test message sent successfully."
 
 
 def test_and_save_arr_connection(payload):

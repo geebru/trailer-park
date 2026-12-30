@@ -10,18 +10,22 @@ import { pageHeading, notice } from "./common.js";
 
 export const title = "Settings";
 
+// "Setup" is how the app is configured; "Library" is what you have decided about your titles.
+const GROUPS = [["setup", "Setup"], ["library", "Library"]];
 const SECTIONS = [
-  { id: "connections", label: "Connections", icon: "link", blurb: "Connect any number of Radarr and Sonarr services." },
-  { id: "naming", label: "Naming", icon: "folder", blurb: "Choose where trailers live and how downloaded files are named." },
-  { id: "scoring", label: "Scoring", icon: "wand-magic-sparkles", blurb: "Keywords used to rank potential trailer matches." },
-  { id: "tmdb", label: "TMDB", icon: "key", blurb: "Credentials used to find trailers for each title." },
-  { id: "ytdlp", label: "Downloads", icon: "terminal", blurb: "Video quality, file type, and the yt-dlp downloader." },
-  { id: "automation", label: "Automation", icon: "arrows-rotate", blurb: "How often connected services sync and how long activity is kept." },
-  { id: "notifications", label: "Notifications", icon: "bell", blurb: "Send download results to a Discord webhook." },
+  { group: "setup", id: "connections", label: "Connections", icon: "link", blurb: "Connect any number of Radarr and Sonarr services." },
+  { group: "setup", id: "naming", label: "Naming", icon: "folder", blurb: "Choose where trailers live and how downloaded files are named." },
+  { group: "setup", id: "behavior", label: "Behavior", icon: "sliders", blurb: "How trailers are matched and what happens when TMDB has nothing suitable." },
+  { group: "setup", id: "tmdb", label: "TMDB", icon: "key", blurb: "Credentials used to find trailers for each title." },
+  { group: "setup", id: "ytdlp", label: "Downloads", icon: "terminal", blurb: "Video quality, file type, and the yt-dlp downloader." },
+  { group: "setup", id: "automation", label: "Automation", icon: "arrows-rotate", blurb: "How often connected services sync, which titles are grabbed, and how long activity is kept." },
+  { group: "setup", id: "notifications", label: "Notifications", icon: "bell", blurb: "Send download results to a Discord webhook." },
+  { group: "library", id: "ignored", label: "Ignored", icon: "ban", blurb: "Titles you don't want a trailer for. They are left out of Missing, Grab missing and automatic grabs." },
 ];
 const SECRET_KEYS = ["tmdb_api_key", "discord_webhook_url"];
 const INTERVALS = [[0, "Off"], [5, "5 minutes"], [10, "10 minutes"], [15, "15 minutes"], [30, "30 minutes"], [60, "1 hour"], [360, "6 hours"], [1440, "24 hours"]];
 const RETENTION = [[60, "60 days"], [90, "90 days"], [180, "180 days"], [365, "1 year"], [0, "Forever"]];
+const SEASON_FALLBACK = [["first", "First season (spoiler-free)"], ["latest", "Latest season"], ["off", "Off"]];
 const QUALITY = [[480, "480p"], [720, "720p"], [1080, "1080p"], [2160, "4K"]];
 
 /* ── Small form pieces ─────────────────────────────────────────────── */
@@ -60,7 +64,8 @@ const card = (...kids) => h("div", { class: "card" }, kids);
 /* ── Page ──────────────────────────────────────────────────────────── */
 
 export function mount(container, { query, navigate }) {
-  let section = SECTIONS.some((s) => s.id === query.get("section")) ? query.get("section") : "connections";
+  const wanted = query.get("section") === "scoring" ? "behavior" : query.get("section"); // "scoring" was renamed
+  let section = SECTIONS.some((s) => s.id === wanted) ? wanted : "connections";
   let server = null;                 // last settings from the API
   let draft = {};                    // editable copy of public settings
   let secrets = {};                  // {tmdb_api_key, discord_webhook_url, clear_*}
@@ -84,14 +89,16 @@ export function mount(container, { query, navigate }) {
 
   /* nav + frame */
   function paintNav() {
-    replace(navEl, SECTIONS.map((s) => h("a", { class: "settings-nav__item", href: `/settings?section=${s.id}`, "aria-current": s.id === section ? "page" : null,
-      onclick: (e) => { e.preventDefault(); section = s.id; history.replaceState({}, "", `/settings?section=${s.id}`); paintSection(); container.querySelector(`[aria-current="page"]`)?.focus(); } },
-      icon(s.icon), s.label)));
+    replace(navEl, GROUPS.map(([id, label]) => h("div", { class: "settings-nav__group", role: "group", "aria-labelledby": `settings-nav-${id}` },
+      h("span", { class: "settings-nav__label", id: `settings-nav-${id}` }, label),
+      SECTIONS.filter((s) => s.group === id).map((s) => h("a", { class: "settings-nav__item", href: `/settings?section=${s.id}`, "aria-current": s.id === section ? "page" : null,
+        onclick: (e) => { e.preventDefault(); section = s.id; history.replaceState({}, "", `/settings?section=${s.id}`); paintSection(); container.querySelector(`[aria-current="page"]`)?.focus(); } },
+        icon(s.icon), s.label)))));
     navEl.querySelector('[aria-current="page"]')?.scrollIntoView({ inline: "nearest", block: "nearest" });
   }
   let saveMsg = "";
   function paintFoot() {
-    if (section === "connections") { replace(footEl); footEl.hidden = true; return; }
+    if (section === "connections" || section === "ignored") { replace(footEl); footEl.hidden = true; return; }
     footEl.hidden = false;
     const d = dirty();
     replace(footEl,
@@ -122,7 +129,8 @@ export function mount(container, { query, navigate }) {
     paintNav();
     replace(headEl, h("div", {}, h("h2", { id: "settings-title", class: "panel__title" }, def.label), h("p", { class: "settings__blurb" }, def.blurb)));
     clearInterval(nextTimer);
-    replace(bodyEl, ({ connections, naming, scoring, tmdb, ytdlp: downloads, automation, notifications }[section])());
+    bodyEl.classList.toggle("settings__body--flush", section === "ignored");
+    replace(bodyEl, ({ connections, ignored, naming, behavior, tmdb, ytdlp: downloads, automation, notifications }[section])());
     paintFoot();
   }
 
@@ -159,8 +167,11 @@ export function mount(container, { query, navigate }) {
     const typeSel = selectInput([["radarr", "Radarr"], ["sonarr", "Sonarr"]], f.type, (v) => { f.type = v; });
     typeSel.el.disabled = !!existing;
     const name = textInput(f.name, (v) => { f.name = v; });
-    const url = textInput(f.url, (v) => { f.url = v; }, { placeholder: "http://radarr:7878" });
-    const key = textInput("", (v) => { f.api_key = v; }, { type: "password", placeholder: existing ? "Leave blank to keep the saved key" : "API key" });
+    const sameServer = (a, b) => { try { return new URL(a).origin === new URL(b).origin; } catch { return false; } };
+    const keyHint = () => !existing ? "API key"
+      : sameServer(f.url, existing.url) ? "Leave blank to keep the saved key" : "Enter the API key for this server";
+    const url = textInput(f.url, (v) => { f.url = v; key.el.placeholder = keyHint(); }, { placeholder: "http://radarr:7878" });
+    const key = textInput("", (v) => { f.api_key = v; }, { type: "password", placeholder: keyHint() });
     const go = btn("btn--primary", "Test and save", async () => {
       setDisabled(go, "Testing the connection…"); replace(err);
       try {
@@ -194,6 +205,33 @@ export function mount(container, { query, navigate }) {
   }
   const dirtyKeysFrom = (d) => Object.entries(d).filter(([k, v]) => String(v) !== String(server.settings[k]));
 
+  /* ── Ignored ─────────────────────────────────────────────────────── */
+  function ignored() {
+    const list = h("ul", { class: "ignored-list" }, h("li", { class: "ignored-empty" }, "Loading…"));
+    const render = (items) => replace(list, items.length ? items.map((i) => ignoredRow(i, items, render))
+      : h("li", { class: "ignored-empty" }, "Nothing is ignored. Use Ignore on a title in Missing to leave it out."));
+    api.get("/ignored").then((r) => { if (!stopped && section === "ignored") render(r.items); })
+      .catch((e) => replace(list, h("li", { class: "ignored-empty" }, notice("danger", e.message))));
+    return h("div", {}, h("div", { class: "ignored-head", "aria-hidden": "true" }, h("span", {}, "Title"), h("span", {}, "Actions")), list);
+  }
+  function ignoredRow(item, items, render) {
+    const label = [item.title, item.year].filter(Boolean).join(" ");
+    const undo = btn("btn--tertiary btn--sm", "Un-ignore", async () => {
+      setDisabled(undo, "Working…");
+      try {
+        await api.post(`/items/${item.connection_id}/${item.id}/ignore`, { ignored: false });
+        toast(`${label} is no longer ignored.`, "info");
+        render(items.filter((x) => x !== item));
+        store.set("overview", await api.get("/overview"));
+      } catch (e) { toast(e.message, "danger"); setDisabled(undo, null); }
+    }, "xmark", { "aria-label": `Un-ignore ${label}` });
+    return h("li", { class: "ignored-row" },
+      h("div", {},
+        h("div", { class: "trailer-row__name" }, icon(item.type === "series" ? "tv" : "film", "icon tone-neutral"), h("span", {}, item.title)),
+        h("div", { class: "trailer-row__meta" }, [item.year, item.connection_name].filter(Boolean).join(" · "))),
+      undo);
+  }
+
   /* ── Naming ──────────────────────────────────────────────────────── */
   function naming() {
     const preview = h("div", { class: "mono preview" });
@@ -216,10 +254,10 @@ export function mount(container, { query, navigate }) {
       h("div", { class: "grid2" }, field("Trailer folder", "Leave blank to save beside the media file", folder.el, folder.id), field("File name template", null, tpl.el, tpl.id)),
       card(h("div", { class: "card__title" }, icon("folder", "icon tone-accent"), "Output preview"), preview, note,
         h("p", { class: "hint" }, "Files that don't match this template get a ", h("span", { class: "tone-warning" }, "Name mismatch"), " tag. Titles with more than one trailer get a ", h("span", { class: "tone-info" }, "Multiple found"), " tag; having several is allowed and isn't an error.")),
-      h("div", {}, h("div", { class: "label" }, "Available variables"), h("div", { class: "chips" }, ["{title}", "{year}"].map((t2) => h("span", { class: "chip mono" }, t2)))));
+      group("Available variables", null, h("div", { class: "chips" }, ["{title}", "{year}"].map((t2) => h("span", { class: "chip mono" }, t2)))));
   }
 
-  /* ── Scoring ─────────────────────────────────────────────────────── */
+  /* ── Behavior ────────────────────────────────────────────────────── */
   function termEditor(key, label, tone, caption) {
     const wrap = h("div", { class: "terms" });
     const terms = () => String(draft[key] || "").split(",").map((s) => s.trim()).filter(Boolean);
@@ -238,10 +276,34 @@ export function mount(container, { query, navigate }) {
     render();
     return h("div", {}, h("div", { class: "label" }, label), h("div", { class: `hint tone-${tone}` }, caption), wrap);
   }
-  function scoring() {
-    return h("div", { class: "stack" },
-      h("div", { class: "grid2" }, termEditor("preferred_terms", "Positive keywords", "success", "Increase score"), termEditor("excluded_terms", "Negative keywords", "danger", "Reduce score")),
-      toggle("YouTube search fallback", "When TMDB has no suitable trailer, search YouTube directly. Results are scored with the same keywords.", draft.youtube_search === "on", (v) => setDraft("youtube_search", v ? "on" : "off")));
+  const group = (heading, blurb, ...kids) => h("section", { class: "group" },
+    h("div", {}, h("h3", { class: "group__title" }, heading), blurb ? h("p", { class: "hint" }, blurb) : null), ...kids);
+  function seasonFallback() {
+    const sel = selectInput(SEASON_FALLBACK, draft.season_fallback, (v) => setDraft("season_fallback", v));
+    // The one-line hint stays visible (and describes the select); the detail folds away.
+    const more = h("details", { class: "disclosure hint" },
+      h("summary", {}, "How the fallback works"),
+      h("div", { class: "disclosure__body" },
+        h("p", {}, h("strong", {}, "First season"), " tries season 1, then season 2. ",
+          h("strong", {}, "Latest season"), " tries the newest season, the one before it, then season 1. At most three lookups; specials are skipped."),
+        h("p", {}, "Show-level trailers that mention a later season (“Season 8”, “Final Season”) are ranked last, but still used if nothing else exists."),
+        h("p", {}, "The keywords ", h("span", { class: "mono" }, "season 1"), " and ", h("span", { class: "mono" }, "season 01"),
+          " are positive keywords by default and add score. Existing installs keep their saved keywords.")));
+    const el = field("TV season fallback", "Used only when a show has no show-level trailer on TMDB.", sel.el, sel.id);
+    el.append(more);
+    return h("div", { class: "narrow" }, el);
+  }
+  function youtubeSearch() {
+    const sel = selectInput([["off", "Off"], ["on", "On"]], draft.youtube_search, (v) => setDraft("youtube_search", v));
+    return h("div", { class: "narrow" },
+      field("YouTube search fallback", "Search YouTube directly. Results are scored with the same keywords.", sel.el, sel.id));
+  }
+  function behavior() {
+    return h("div", { class: "stack stack--loose" },
+      group("Keywords", "Trailer titles are scored against these words to pick the best match.",
+        h("div", { class: "grid2" }, termEditor("preferred_terms", "Positive keywords", "success", "Increase score"), termEditor("excluded_terms", "Negative keywords", "danger", "Reduce score"))),
+      group("Fallbacks", "What to try when TMDB has no suitable trailer for a title.",
+        seasonFallback(), youtubeSearch()));
   }
 
   /* ── Secrets (TMDB, Discord) ─────────────────────────────────────── */
@@ -254,10 +316,9 @@ export function mount(container, { query, navigate }) {
       try {
         const body = secrets[key] ? { [key]: secrets[key] } : {};
         const r = await api.post(`/settings/test/${service}`, body);
-        server.configured = r.configured; secrets[key] = "";
         replace(result, notice("info", r.message || "Works."));
-        paintSection();
-      } catch (e) { replace(result, notice("danger", e.message)); setDisabled(test, null); }
+      } catch (e) { replace(result, notice("danger", e.message)); }
+      setDisabled(test, null);
     }, service === "discord" ? "play" : "check");
     return h("div", { class: "stack" },
       h("div", { class: "field" },
@@ -273,7 +334,7 @@ export function mount(container, { query, navigate }) {
 
   /* ── Downloads / yt-dlp ──────────────────────────────────────────── */
   function downloads() {
-    const statusEl = h("div", {});
+    const statusEl = h("div", { class: "stack" });
     const paintYt = () => {
       if (!ytdlp) { replace(statusEl, h("p", { class: "muted" }, "Loading…")); return; }
       const stateChip = ytdlp.up_to_date ? h("span", { class: "status status--success" }, "Up to date") : ytdlp.latest ? h("span", { class: "status status--warning" }, `${ytdlp.latest} available`) : null;
@@ -286,7 +347,21 @@ export function mount(container, { query, navigate }) {
             h("div", { class: "hint mono" }, `version ${ytdlp.active || "unknown"}${ytdlp.using_override ? " (updated copy)" : ""}`),
             ytdlp.last_checked ? h("div", { class: "hint" }, `Checked ${timeAgo(ytdlp.last_checked)} ago`) : null)),
         h("div", { class: "row-gap" }, check, upd)),
-        ytdlp.last_error ? h("p", { class: "hint tone-warning" }, `Last check failed: ${ytdlp.last_error}`) : null));
+        ytdlp.last_error ? h("p", { class: "hint tone-warning" }, `Last check failed: ${ytdlp.last_error}`) : null),
+        cookiesCard(ytdlp.cookies));
+    };
+    /* Read-only: the file is picked up by name, so there is nothing to set here. */
+    const cookiesCard = (c) => {
+      if (!c) return null;
+      const chip = c.state === "ok" ? h("span", { class: "status status--success" }, "In use")
+        : c.state === "unreadable" ? h("span", { class: "status status--danger" }, "Unreadable")
+        : h("span", { class: "status" }, "Not found");
+      const hint = c.state === "unreadable" ? "Something is at this path but it is not a file Trailer Park can read (wrong permissions, or a folder), so downloads fail until it is fixed or removed."
+        : c.state === "ok" ? "Passed to yt-dlp for downloads and searches. The contents are never shown or logged."
+        : "Optional. Put a Netscape-format cookies.txt at this path to download age-restricted or region-gated videos.";
+      return card(h("div", { class: "row-gap" }, h("div", { class: "file__icon" }, icon("folder")),
+        h("div", {}, h("div", { class: "row-gap" }, h("span", { class: "card__title" }, "Cookies file"), chip),
+          h("div", { class: "hint mono" }, c.path), h("div", { class: "hint" }, hint))));
     };
     if (!ytdlp) api.get("/yt-dlp").then((r) => { ytdlp = r; if (!stopped && section === "ytdlp") paintYt(); }).catch(() => {});
     paintYt();
@@ -302,8 +377,8 @@ export function mount(container, { query, navigate }) {
   function automation() {
     const iv = selectInput(INTERVALS, draft.watch_interval_minutes, (v) => setDraft("watch_interval_minutes", v));
     const rt = selectInput(RETENTION, draft.activity_retention_days, (v) => setDraft("activity_retention_days", v));
-    const nextEl = h("div", { class: "mono card__big" });
-    const syncBtn = btn("btn--secondary", "Sync now", async () => {
+    const nextEl = h("span", { class: "mono field__value" });
+    const syncBtn = btn("btn--secondary btn--sm", "Sync now", async () => {
       setDisabled(syncBtn, "Starting a sync…");
       try { await api.post("/watcher/run", {}); toast("Sync started.", "info"); store.set("overview", await api.get("/overview")); }
       catch (e) { toast(e.message, "danger"); }
@@ -316,10 +391,16 @@ export function mount(container, { query, navigate }) {
     }
     paintNext();
     nextTimer = setInterval(paintNext, 1000);
-    return h("div", { class: "stack" },
-      h("div", { class: "grid2" }, field("Sync interval", "How often to check every connection", iv.el, iv.id), field("Activity retention", "Older entries are removed automatically", rt.el, rt.id)),
-      card(h("div", { class: "split" }, h("div", {}, h("div", { class: "label" }, "Next sync"), nextEl), syncBtn)),
-      h("p", { class: "hint" }, "A sync is a lightweight check for added or changed titles. Trailer searches and downloads only run when something relevant changed."));
+    return h("div", { class: "stack stack--loose" },
+      group("Syncing", "A sync is a lightweight check for added or changed titles. Trailer searches and downloads only run when something relevant changed.",
+        h("div", { class: "grid2" },
+          field("Sync interval", "How often to check every connection", iv.el, iv.id),
+          h("div", { class: "field" }, h("span", { class: "label", id: "next-sync-label" }, "Next sync"),
+            h("div", { class: "field__row", role: "group", "aria-labelledby": "next-sync-label" }, nextEl, syncBtn)))),
+      group("Monitored", null,
+        toggle("Only grab monitored titles", "The sync and Grab missing skip titles that Radarr or Sonarr has unmonitored. They stay in Trailers, and you can still grab them one at a time.", draft.only_monitored === "on", (v) => setDraft("only_monitored", v ? "on" : "off"))),
+      group("Retention", null,
+        h("div", { class: "grid2" }, field("Activity retention", "Older entries are removed automatically", rt.el, rt.id))));
   }
   function nextIn(iso) {
     const s = Math.round((Date.parse(iso || "") - Date.now()) / 1000);
@@ -331,8 +412,8 @@ export function mount(container, { query, navigate }) {
 
   /* ── Notifications ───────────────────────────────────────────────── */
   const notifications = () => h("div", { class: "stack" },
-    secretField("discord_webhook_url", "Discord webhook URL", "Optional", "discord", "Send test"),
-    h("div", {}, h("div", { class: "label" }, "Events to send"),
+    secretField("discord_webhook_url", "Discord webhook URL", "Optional. Must be a discord.com webhook.", "discord", "Send test"),
+    group("Events to send", null,
       h("div", { class: "stack stack--tight" },
         toggle("Trailer downloaded", "Send the title, source and file name after a successful download.", draft.notify_success === "on", (v) => setDraft("notify_success", v ? "on" : "off")),
         toggle("Grab failed", "Notify when a grab fails, such as no suitable match or a yt-dlp error. The message includes the reason.", draft.notify_failure === "on", (v) => setDraft("notify_failure", v ? "on" : "off")))),

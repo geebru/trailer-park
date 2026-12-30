@@ -290,6 +290,10 @@
   color: var(--text-muted);
 }
 
+.activity-row__full {
+  white-space: pre-wrap;
+}
+
 .activity-row__time {
   font-size: var(--text-xs);
   color: var(--text-muted);
@@ -341,6 +345,8 @@
 /* Trailers library */
 .trailers {
   margin-top: var(--space-8);
+  /* The layout follows the panel's width, not the viewport: the pinned sidebar takes 16rem of it. */
+  container-type: inline-size;
 }
 
 .trailers__bar {
@@ -369,6 +375,73 @@
 
 .trailer-head {
   display: none;
+}
+
+/* Bulk selection bar: select-all on the left, the count and actions on the right; wraps when narrow. */
+.trailer-select {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-2) var(--space-4);
+  border-bottom: 1px solid var(--line);
+  font-size: var(--text-sm);
+  color: var(--text-soft);
+}
+
+.trailer-select[hidden] {
+  display: none;
+}
+
+.trailer-select__all {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 1.5rem;
+}
+
+.trailer-select__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.grab-counts {
+  margin: 0 0 var(--space-3);
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-sm);
+  line-height: var(--lh-sm);
+  color: var(--text);
+}
+
+.trailer-select input,
+.trailer-row__check input {
+  width: 1rem;
+  height: 1rem;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+/* The 1.5rem box is the tap target; rows with nothing to pick keep an empty box so titles stay aligned. */
+.trailer-row__check {
+  display: none;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  margin-left: -0.25rem;
+}
+
+.trailer-list--select .trailer-row__check {
+  display: inline-flex;
+}
+
+.trailer-list--select .trailer-row__meta {
+  padding-left: calc(1.375rem + 1.25rem + var(--space-2));
 }
 
 .trailer-list {
@@ -448,10 +521,20 @@
   color: var(--text-muted);
 }
 
+.trailer-row__path,
+.trailer-row__size {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  line-height: 1rem;
+}
+
 .trailer-row__path {
   overflow-wrap: anywhere;
-  font-size: var(--text-xs);
   color: var(--text-soft);
+}
+
+.trailer-row__size {
+  color: var(--text-muted);
 }
 
 .trailer-row__flags {
@@ -506,7 +589,7 @@
   justify-content: flex-start;
 }
 
-@media (min-width: 48rem) {
+@container (min-width: 40rem) {
   .trailers__bar {
     padding: var(--space-4) var(--space-5) 0;
   }
@@ -522,16 +605,29 @@
   }
 }
 
-@media (min-width: 64rem) {
+@container (min-width: 44rem) {
 
-  .trailer-head,
-  .trailer-row {
-    grid-template-columns: minmax(0, 34fr) minmax(0, 40fr) minmax(16rem, auto);
+  /* One grid for header and rows (subgrid), so the auto-sized Actions column is shared and the columns line up. */
+  .trailer-table {
+    display: grid;
+    grid-template-columns: minmax(0, 34fr) minmax(0, 40fr) auto;
     column-gap: var(--space-5);
   }
 
-  .trailer-head {
+  .trailer-head,
+  .trailer-list,
+  .trailer-row {
     display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    column-gap: var(--space-5);
+  }
+
+  .trailer-list>* {
+    grid-column: 1 / -1;
+  }
+
+  .trailer-head {
     padding: var(--space-3) var(--space-5);
     border-bottom: 1px solid var(--line);
     font-size: var(--text-xs);
@@ -548,6 +644,10 @@
     padding: 0.75rem var(--space-5);
   }
 
+  .trailer-select {
+    padding: var(--space-2) var(--space-5);
+  }
+
   .trailer-row__title,
   .trailer-row__file,
   .trailer-row__actions {
@@ -558,7 +658,7 @@
   .trailer-row__actions {
     flex-wrap: nowrap;
     justify-content: flex-end;
-    gap: 0.125rem;
+    gap: var(--space-2);
   }
 }
 
@@ -574,6 +674,26 @@
   gap: 0.25rem;
   overflow-x: auto;
   padding-bottom: 0.25rem;
+}
+
+.settings-nav__group {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.settings-nav__group+.settings-nav__group {
+  margin-left: var(--space-3);
+  padding-left: var(--space-3);
+  border-left: 1px solid var(--line);
+}
+
+.settings-nav__label {
+  padding: 0 var(--space-2);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--text-muted);
 }
 
 .settings-nav__item {
@@ -656,6 +776,70 @@
     overflow: visible;
     padding: 0;
   }
+
+  .settings-nav__group {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .settings-nav__group+.settings-nav__group {
+    margin: var(--space-3) 0 0;
+    padding: var(--space-3) 0 0;
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+
+  .settings-nav__label {
+    padding: 0 var(--space-3) var(--space-1);
+  }
+}
+
+/* Ignored titles: a plain list like the Trailers table, edge to edge in the panel. */
+.settings__body--flush {
+  padding: 0;
+}
+
+.ignored-head,
+.ignored-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 0.75rem var(--space-6);
+}
+
+.ignored-head {
+  border-bottom: 1px solid var(--line);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.ignored-head span:last-child {
+  text-align: right;
+}
+
+.ignored-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.ignored-row {
+  transition: background-color var(--ease);
+}
+
+.ignored-row+.ignored-row {
+  border-top: 1px solid color-mix(in srgb, var(--line) 80%, transparent);
+}
+
+.ignored-row:hover {
+  background: var(--surface-hover);
+}
+
+.ignored-empty {
+  padding: var(--space-5) var(--space-6);
+  color: var(--text-muted);
 }
 
 .settings__foot[hidden] {

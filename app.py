@@ -14,6 +14,29 @@ app = Flask(__name__)
 app.register_blueprint(api_bp)
 
 
+# ── Security headers ──────────────────────────────────────────────────────
+# The front end is vanilla ES modules with self-hosted fonts, no CDN, no inline script or style and
+# no outside images, so one strict policy fits every response (HTML, /api and static files).
+# upgrade-insecure-requests is left out on purpose: this app is normally reached over plain HTTP on a LAN.
+SECURITY_HEADERS = {
+    "Content-Security-Policy": (
+        "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; "
+        "font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; "
+        "form-action 'self'; frame-ancestors 'none'"
+    ),
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+    "X-Frame-Options": "DENY",       # older browsers; frame-ancestors covers the rest
+}
+
+
+@app.after_request
+def add_security_headers(response):
+    for name, value in SECURITY_HEADERS.items():
+        response.headers.setdefault(name, value)
+    return response
+
+
 # ── Web UI ────────────────────────────────────────────────────────────────
 # One HTML shell; the front end routes between Overview, Trailers, Settings and Activity
 # on the client. Everything else is the JSON API under /api (api.py).
@@ -39,6 +62,21 @@ def not_found(_error):
     if request.path.startswith("/api/"):
         return jsonify({"error": {"code": "not_found", "message": "No such endpoint."}}), 404
     return render_template("shell.html"), 404     # the front end draws its own "not found" page
+
+
+@app.before_request
+def refuse_unexpected_host():
+    """DNS rebinding guard (rules in engine.py). A request with no Host header is not from a browser.
+    /health is exempt so health checks work whatever name they use."""
+    host = request.headers.get("Host", "")
+    if request.path == "/health" or not host or host_allowed(host):
+        return None
+    message = (f"The host name '{host[:100]}' is not allowed. To reach Trailer Park by this name, add it to "
+               "the ALLOWED_HOSTS environment variable (comma separated, for example "
+               "ALLOWED_HOSTS=trailers.example.com or *.example.com) and restart the container.")
+    if request.path.startswith("/api/"):
+        return jsonify({"error": {"code": "host_not_allowed", "message": message}}), 421
+    return message, 421, {"Content-Type": "text/plain; charset=utf-8"}
 
 
 @app.route("/health", methods=["GET"])

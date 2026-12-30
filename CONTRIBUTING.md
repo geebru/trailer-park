@@ -21,7 +21,8 @@ Issues, pull requests and releases are handled in the project's Git repository (
 | `templates/` | Web UI templates for libraries, settings, and activity |
 | `Dockerfile` | Python 3.12 Alpine container with runtime dependencies |
 | `docker-compose.yml` | Example deployment configuration |
-| `README.md` | Setup, configuration, and usage documentation |
+| `README.md` | Overview, install and core features |
+| `docs/` | Reference: using the app, settings, trailer selection, CLI and API, security, upgrading (plus `docs/images/` for the README screenshots) |
 | `CHANGELOG.md` | Release history |
 
 Runtime state is stored under `/config` and must not be committed.
@@ -104,7 +105,13 @@ Media operations require extra care:
 
 ## Testing changes
 
-There is no dedicated automated test suite included in the v0.7.0 archive. Contributors should describe the manual tests performed and add automated tests when practical, especially for bug fixes and path handling.
+The unit tests in `tests/` cover the file safety rules (what may be deleted, replaced or renamed) and run on every PR. They use only the standard library, and `engine.py` needs Linux, so on Windows or macOS run them in a container:
+
+```bash
+docker run --rm -v "$PWD:/src" -w /src python:3.12-alpine python -m unittest discover -s tests -v
+```
+
+Add a test when you change how files are handled. For everything else, describe the manual tests you performed.
 
 At a minimum, verify relevant cases before opening a pull request:
 
@@ -298,7 +305,7 @@ By contributing, you agree that your contribution is licensed under the project'
 
 ## Documentation and releases
 
-- Update `README.md` when setup steps, configuration, UI behavior, or documented commands change.
+- Update `README.md` when install steps or the core features change, and the matching page under `docs/` when settings, UI behavior, or documented commands change.
 - Add an entry to `CHANGELOG.md` for meaningful user-facing fixes or features, following its existing style.
 - Do not change release numbers or publish images/releases as part of a routine contribution unless release coordination has been agreed upon.
 
@@ -306,7 +313,7 @@ By contributing, you agree that your contribution is licensed under the project'
 
 Open bugs as issues in the project repository. For ordinary bugs, provide the Trailer Park version, Docker environment, reproduction steps, expected behavior, actual behavior, and sanitized logs.
 
-For vulnerabilities involving unauthenticated access, path traversal, arbitrary file modification, credential disclosure, or command execution, avoid posting exploit details or secrets in a public issue. Contact the repository maintainer privately through an available repository security-reporting channel instead. If no private channel is published, request one without disclosing the vulnerability details.
+For vulnerabilities involving unauthenticated access, path traversal, arbitrary file modification, credential disclosure, or command execution, avoid posting exploit details or secrets in a public issue. Report it privately as described in [SECURITY.md](SECURITY.md).
 
 ## Review expectations
 
