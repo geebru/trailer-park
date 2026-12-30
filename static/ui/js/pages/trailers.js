@@ -6,6 +6,7 @@ import { store } from "../store.js";
 import { openManual, openFiles, openRename, openGrabAll, openGrabSelected, startJob } from "../dialogs.js";
 import { setDisabled } from "../tip.js";
 import { toast } from "../toast.js";
+import { pushUrl, replaceUrl } from "../router.js";
 import { pageHeading, notice } from "./common.js";
 
 export const title = "Trailers";
@@ -61,10 +62,10 @@ export function mount(container, { query, navigate }) {
   function change(patch) {
     Object.assign(state, { page: 1 }, patch);
     picked.clear();
-    history.replaceState({}, "", url());
+    replaceUrl(url());
     load();
   }
-  function go(page) { state.page = page; history.pushState({}, "", url()); load(); window.scrollTo(0, 0); }
+  function go(page) { state.page = page; pushUrl(url()); load(); window.scrollTo(0, 0); }
 
   /* ── Static frame ─────────────────────────────────────────────────── */
   const bannersEl = h("div", { class: "banners" });
