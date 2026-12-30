@@ -1,0 +1,11 @@
+# Findings the image scan ignores. Every entry needs a comment saying why it cannot be fixed or does not apply.
+# Format: https://github.com/anchore/grype#specifying-matches-to-ignore
+ignore:
+  # Rust crates compiled into Alpine's deno package. The fixed crate versions reach the image only when Alpine
+  # rebuilds deno. deno here only runs yt-dlp's JavaScript solver. Re-check these when the deno package updates.
+  - vulnerability: GHSA-m665-v7pm-7grj    # zip
+    package: { name: zip, location: /usr/bin/deno }
+  - vulnerability: GHSA-q7v9-x93c-xqv3    # zip
+    package: { name: zip, location: /usr/bin/deno }
+  - vulnerability: GHSA-5j98-2g5x-46v6    # hickory-resolver
+    package: { name: hickory-resolver, location: /usr/bin/deno }

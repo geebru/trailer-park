@@ -1,0 +1,37 @@
+name: Image scan
+
+# Scans the published image once a week, so an advisory against an unchanged release still shows up.
+# Images built by PRs and releases are scanned in image.yml.
+
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  scan:
+    name: Scan the latest release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: anchore/scan-action@82049099348cd4edcc94d22cafd8f1e9f8493321 # v7.4.3
+        with:
+          image: ghcr.io/geebru/trailer-park:latest
+          only-fixed: true
+          severity-cutoff: high
+          output-format: table
+          output-file: scan.txt
+
+      - name: Add the findings to the job summary
+        if: ${{ !cancelled() }}
+        run: |
+          if [ -f scan.txt ]; then
+            { echo '```'; cat scan.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          fi

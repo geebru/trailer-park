@@ -588,6 +588,31 @@ def host_allowed(host_header, extra=None):
     return False
 
 
+def map_arr_path(path, connection):
+    """A path as the Arr reports it, as this container sees it (the connection's path mapping)."""
+    source, target = connection.get("path_from"), connection.get("path_to")
+    path = str(path or "")
+    if not (source and target and path):
+        return path
+    # An Arr on Windows reports backslashes.
+    seen = path.replace("\\", "/") if "\\" in source else path
+    source = source.replace("\\", "/")
+    if seen == source or seen.startswith(source + "/"):
+        return target + seen[len(source):]
+    return path
+
+
+def validate_path_mapping(raw, existing, name):
+    """(path_from, path_to), both blank or both absolute. A field left out keeps its saved value."""
+    source, target = (str(raw.get(key, existing.get(key)) or "").strip().rstrip("/\\")
+                      for key in ("path_from", "path_to"))
+    if bool(source) != bool(target):
+        raise ValueError(f"Path mapping for {name} needs both paths, or neither.")
+    if source and not (re.match(r"(/|[A-Za-z]:[\\/]|\\\\)", source) and target.startswith("/")):
+        raise ValueError(f"Path mapping for {name} needs full paths, such as /data/media and /media.")
+    return source, target
+
+
 def validate_connections(connections, existing_connections=None):
     existing_by_id = {
         c.get("id"): c for c in (existing_connections or get_connections())
@@ -648,12 +673,16 @@ def validate_connections(connections, existing_connections=None):
                     "API key again. The saved key is only sent to the server it was saved for."
                 )
 
+        path_from, path_to = validate_path_mapping(raw, existing, name)
+
         cleaned.append({
             "id": connection_id,
             "name": name,
             "type": source_type,
             "url": url,
-            "api_key": api_key
+            "api_key": api_key,
+            "path_from": path_from,
+            "path_to": path_to
         })
 
     return cleaned
@@ -2012,8 +2041,79 @@ def format_selector(height, ext):
     )
 
 
+# Failures that may pass by themselves. A video that is gone, a bot check, a full disk or our own
+# DOWNLOAD_TIMEOUT_SECONDS will not, so those are not retried.
+TEMPORARY_ERROR_PATTERNS = (
+    "http error 429",
+    "too many requests",
+    "rate-limit",
+    "http error 500",
+    "http error 502",
+    "http error 503",
+    "http error 504",
+    "read timed out",
+    "connection timed out",
+    "operation timed out",
+    "connection reset",
+    "connection refused",
+    "remote end closed connection",
+    "temporary failure in name resolution",
+    "network is unreachable",
+    "incompleteread",
+)
+RETRY_DELAYS_SECONDS = (10, 30)
+BATCH_DOWNLOAD_GAP_SECONDS = 5      # between the starts of a batch's downloads
+
+_batch_pace_lock = threading.Lock()
+_next_batch_download = 0.0
+
+
+def download_is_temporary(error):
+    text = str(error or "").lower()
+    return any(pattern in text for pattern in TEMPORARY_ERROR_PATTERNS)
+
+
+def wait_unless_cancelled(seconds):
+    """Sleep in short steps. False if the job was cancelled meanwhile."""
+    until = time.monotonic() + seconds
+    while not job_cancelled():
+        left = until - time.monotonic()
+        if left <= 0:
+            return True
+        time.sleep(min(left, 0.25))
+    return False
+
+
+def pace_batch_download():
+    """Space out a batch's downloads so YouTube is not hit all at once. False if cancelled."""
+    global _next_batch_download
+    if not getattr(current_sink(), "batch", None):
+        return True
+    with _batch_pace_lock:
+        now = time.monotonic()
+        start = max(now, _next_batch_download)
+        _next_batch_download = start + BATCH_DOWNLOAD_GAP_SECONDS
+    if start > now:
+        log_step(f"Pausing {start - now:.0f}s between batch downloads.")
+    return wait_unless_cancelled(start - now)
+
+
 def download(yt_id, out_path_noext):
-    """Download atomically, using the cookies file when there is one."""
+    """Download, retrying failures that may be temporary."""
+    cancelled = {"ok": False, "cancelled": True, "duration": 0, "error": "Cancelled."}
+    for delay in (*RETRY_DELAYS_SECONDS, None):
+        if not pace_batch_download():
+            return cancelled
+        result = download_once(yt_id, out_path_noext)
+        if result["ok"] or result.get("cancelled") or delay is None or not download_is_temporary(result["error"]):
+            return result
+        log_step(f"{short_ytdlp_error(result['error'])} — retrying in {delay}s.", level=logging.WARNING)
+        if not wait_unless_cancelled(delay):
+            return cancelled
+
+
+def download_once(yt_id, out_path_noext):
+    """One atomic download attempt, using the cookies file when there is one."""
     try:
         with ytdlp_cookie_args() as cookie_args:
             return download_with(yt_id, out_path_noext, cookie_args)
@@ -2162,8 +2262,8 @@ def normalize_radarr(movie, connection):
         "id": movie.get("id"),
         "title": movie.get("title", "Unknown"),
         "year": movie.get("year", ""),
-        "path": movie.get("path", ""),
-        "root_folder": movie.get("rootFolderPath") or "",
+        "path": map_arr_path(movie.get("path"), connection),
+        "root_folder": map_arr_path(movie.get("rootFolderPath"), connection),
         "tmdb_id": movie.get("tmdbId"),
         "tvdb_id": None,
         "monitored": movie.get("monitored", True),
@@ -2179,8 +2279,8 @@ def normalize_sonarr(series, connection):
         "id": series.get("id"),
         "title": series.get("title", "Unknown"),
         "year": series.get("year", ""),
-        "path": series.get("path", ""),
-        "root_folder": series.get("rootFolderPath") or "",
+        "path": map_arr_path(series.get("path"), connection),
+        "root_folder": map_arr_path(series.get("rootFolderPath"), connection),
         "tmdb_id": positive_int(series.get("tmdbId")),
         "tvdb_id": series.get("tvdbId"),
         "imdb_id": series.get("imdbId") or "",
@@ -4003,6 +4103,8 @@ def connection_public(connection, watch_state=None):
         "name": connection.get("name", ""),
         "type": connection.get("type", "radarr"),
         "url": strip_url_credentials(connection.get("url", "")),
+        "path_from": connection.get("path_from", ""),
+        "path_to": connection.get("path_to", ""),
         "configured": bool(connection.get("url") and connection.get("api_key")),
         "saved": True,
         "watch": {

@@ -20,7 +20,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 def make_handler(args):
     def items():
         with open(args.catalog, encoding="utf-8") as f:
-            return json.load(f).get(args.key, [])
+            found = json.load(f).get(args.key, [])
+        if args.report_root:        # pretend the Arr mounts the media somewhere else
+            for i in found:
+                i["path"] = args.report_root + i["path"].removeprefix("/data/media")
+        return found
 
     def radarr_movie(i):
         return {
@@ -82,6 +86,7 @@ def main():
     ap.add_argument("--port", type=int, required=True)
     ap.add_argument("--api-key", default="devkey")
     ap.add_argument("--catalog", default="/data/media/.dev-catalog.json")
+    ap.add_argument("--report-root", default="", help="report paths under this folder instead of /data/media (to test path mapping)")
     ap.add_argument("--latency-ms", type=int, default=0, help="delay every response (simulate a slow Arr)")
     args = ap.parse_args()
     print(f"mock {args.type} ({args.key}) on :{args.port}, api key '{args.api_key}'", flush=True)

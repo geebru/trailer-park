@@ -6,6 +6,7 @@ import { toast } from "../toast.js";
 import { timeAgo } from "../format.js";
 import { createDialog } from "../dialog.js";
 import { setDisabled } from "../tip.js";
+import { setLeaveGuard, replaceUrl } from "../router.js";
 import { pageHeading, notice } from "./common.js";
 
 export const title = "Settings";
@@ -87,12 +88,29 @@ export function mount(container, { query, navigate }) {
   function setDraft(key, value) { draft[key] = value; paintFoot(); }
   function setSecret(key, value) { secrets[key] = value; if (value) secrets[`clear_${key}`] = false; paintFoot(); }
 
+  /* leaving with unsaved edits: in-app links and Back/Forward ask with a dialog, reload and close with the browser's */
+  const unsaved = () => Boolean(server) && dirty();
+  function confirmLeave() {
+    return new Promise((resolve) => {
+      let leave = false;
+      const d = createDialog({ title: "Discard unsaved changes?", size: "sm", role: "alertdialog", tone: "danger", onClose: () => resolve(leave) });
+      const keep = btn("btn--tertiary", "Keep editing", d.close);
+      d.body.append(h("p", { class: "hint hint--lead" }, "Your edits to Settings have not been saved. Leaving this page throws them away."));
+      d.footer.append(h("span", {}), h("div", { class: "dialog__actions" }, keep,
+        btn("btn--danger-solid", "Discard changes", () => { leave = true; d.close(); })));
+      keep.focus();
+    });
+  }
+  const unguard = setLeaveGuard({ dirty: unsaved, confirm: confirmLeave });
+  const beforeUnload = (e) => { if (unsaved()) e.preventDefault(); };
+  window.addEventListener("beforeunload", beforeUnload);
+
   /* nav + frame */
   function paintNav() {
     replace(navEl, GROUPS.map(([id, label]) => h("div", { class: "settings-nav__group", role: "group", "aria-labelledby": `settings-nav-${id}` },
       h("span", { class: "settings-nav__label", id: `settings-nav-${id}` }, label),
       SECTIONS.filter((s) => s.group === id).map((s) => h("a", { class: "settings-nav__item", href: `/settings?section=${s.id}`, "aria-current": s.id === section ? "page" : null,
-        onclick: (e) => { e.preventDefault(); section = s.id; history.replaceState({}, "", `/settings?section=${s.id}`); paintSection(); container.querySelector(`[aria-current="page"]`)?.focus(); } },
+        onclick: (e) => { e.preventDefault(); section = s.id; replaceUrl(`/settings?section=${s.id}`); paintSection(); container.querySelector(`[aria-current="page"]`)?.focus(); } },
         icon(s.icon), s.label)))));
     navEl.querySelector('[aria-current="page"]')?.scrollIntoView({ inline: "nearest", block: "nearest" });
   }
@@ -154,7 +172,8 @@ export function mount(container, { query, navigate }) {
     const el = card(
       h("div", { class: "split" },
         h("div", { class: "row-gap" }, h("div", { class: "file__icon" }, icon(c.type === "radarr" ? "film" : "tv")),
-          h("div", {}, h("div", { class: "card__title" }, c.name), h("div", { class: "hint mono" }, c.url))),
+          h("div", {}, h("div", { class: "card__title" }, c.name), h("div", { class: "hint mono card__address" }, c.url),
+            c.path_from ? h("div", { class: "hint mono card__address" }, `${c.path_from} → ${c.path_to}`) : null)),
         h("div", { class: "row-gap" }, status,
           btn("btn--tertiary btn--sm", "Edit", () => { holder.replaceChildren(connectionForm(c, () => { replace(holder); rerender(); }, () => replace(holder))); }, "pen"),
           btn("btn--tertiary btn--sm btn--danger", "Remove", () => removeConnection(c, rerender), "trash"))),
@@ -162,7 +181,8 @@ export function mount(container, { query, navigate }) {
     return el;
   }
   function connectionForm(existing, done, cancel) {
-    const f = { name: existing?.name || "", type: existing?.type || "radarr", url: existing?.url || "", api_key: "" };
+    const f = { name: existing?.name || "", type: existing?.type || "radarr", url: existing?.url || "", api_key: "",
+      path_from: existing?.path_from || "", path_to: existing?.path_to || "" };
     const err = h("div", {});
     const typeSel = selectInput([["radarr", "Radarr"], ["sonarr", "Sonarr"]], f.type, (v) => { f.type = v; });
     typeSel.el.disabled = !!existing;
@@ -172,6 +192,8 @@ export function mount(container, { query, navigate }) {
       : sameServer(f.url, existing.url) ? "Leave blank to keep the saved key" : "Enter the API key for this server";
     const url = textInput(f.url, (v) => { f.url = v; key.el.placeholder = keyHint(); }, { placeholder: "http://radarr:7878" });
     const key = textInput("", (v) => { f.api_key = v; }, { type: "password", placeholder: keyHint() });
+    const from = textInput(f.path_from, (v) => { f.path_from = v; }, { placeholder: "/data/media" });
+    const to = textInput(f.path_to, (v) => { f.path_to = v; }, { placeholder: "/media" });
     const go = btn("btn--primary", "Test and save", async () => {
       setDisabled(go, "Testing the connection…"); replace(err);
       try {
@@ -186,6 +208,8 @@ export function mount(container, { query, navigate }) {
     return h("form", { class: "subform", onsubmit: (e) => { e.preventDefault(); go.click(); } },
       h("div", { class: "grid2" }, field("Name", null, name.el, name.id), field("Type", existing ? "Can't be changed" : null, typeSel.el, typeSel.id),
         field("Base URL", null, url.el, url.id), field("API key", null, key.el, key.id)),
+      group("Path mapping", "Optional. Fill in both only if Radarr or Sonarr sees your media at a different path than Trailer Park does.",
+        h("div", { class: "grid2" }, field("Path in Radarr or Sonarr", null, from.el, from.id), field("Path in Trailer Park", null, to.el, to.id))),
       err, h("div", { class: "dialog__actions" }, btn("btn--tertiary", "Cancel", cancel), go));
   }
   function removeConnection(c, rerender) {
@@ -423,5 +447,5 @@ export function mount(container, { query, navigate }) {
   api.get("/settings").then((s) => { if (stopped) return; server = s; draft = { ...s.settings }; paintSection(); })
     .catch((e) => replace(bannerEl, notice("danger", e.message)));
   paintNav();
-  return () => { stopped = true; clearInterval(nextTimer); };
+  return () => { stopped = true; clearInterval(nextTimer); unguard(); window.removeEventListener("beforeunload", beforeUnload); };
 }
