@@ -42,6 +42,9 @@ jobs:
         with:
           persist-credentials: false
 
+      - id: date
+        run: echo "day=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
         with:
           platforms: arm64
@@ -52,6 +55,7 @@ jobs:
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
+          build-args: APK_REFRESH=${{ steps.date.outputs.day }}
           load: true
           tags: trailer-park:smoke
           provenance: false
@@ -93,6 +97,7 @@ jobs:
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
+          build-args: APK_REFRESH=${{ steps.date.outputs.day }}
           platforms: linux/amd64,linux/arm64
           push: false
           provenance: false
@@ -156,6 +161,9 @@ jobs:
             echo "EOF"
           } >> "$GITHUB_OUTPUT"
 
+      - id: date
+        run: echo "day=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
         with:
           platforms: arm64
@@ -172,6 +180,7 @@ jobs:
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
+          build-args: APK_REFRESH=${{ steps.date.outputs.day }}
           platforms: linux/amd64,linux/arm64
           push: true
           provenance: false
