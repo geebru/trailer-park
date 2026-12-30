@@ -172,19 +172,6 @@ body[data-sidebar="collapsed"] .sidebar__toggle-icon {
   gap: var(--space-1);
 }
 
-/* Log out sits at the foot of the space the nav can use, above the running and services panels. */
-.nav:has(.nav__logout) {
-  flex: 1;
-}
-
-.nav__logout {
-  margin-top: auto;
-}
-
-.nav:has(.nav__logout) ~ .services {
-  margin-top: var(--space-2);
-}
-
 .nav__label {
   margin-bottom: var(--space-2);
   padding: 0 var(--space-3);
@@ -213,6 +200,10 @@ body[data-sidebar="collapsed"] .sidebar__toggle-icon {
   border: 1px solid transparent;
   background: none;
   text-align: start;
+}
+
+.logout {
+  margin-top: var(--space-2);
 }
 
 .nav__item:hover {
