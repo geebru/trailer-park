@@ -34,7 +34,7 @@ Trailer Park stores metadata for trailers it downloads (TMDB video name, YouTube
 
 A download opens a live log with progress. **Run in background** closes it without stopping anything; **Cancel** stops the download and removes partial files.
 
-**Batches.** Only one batch runs at a time. Each title in it is a normal download, so you can open any running one from the sidebar. **Cancel batch** stops further titles from starting; downloads already running finish safely. When a batch ends, one summary goes to Discord (if enabled) and the batch is recorded in Activity.
+**Batches.** Only one batch runs at a time. Each title in it is a normal download, so you can open any running one from the sidebar. Downloads in a batch start at least 5 seconds apart so YouTube is not hit all at once. **Cancel batch** stops further titles from starting; downloads already running finish safely. When a batch ends, one summary goes to Discord (if enabled) and the batch is recorded in Activity.
 
 ## Activity
 
