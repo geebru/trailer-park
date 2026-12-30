@@ -4,11 +4,11 @@ name: Title format
 # becomes the squash commit. The type also picks the label: feat -> enhancement, fix -> bug,
 # docs -> documentation, anything else -> chore.
 #
-# pull_request_target gives a write token on PRs from forks. That is safe here because nothing from the
-# PR is checked out or run: the script only reads the title from the event payload.
+# PRs use `pull_request`, not `pull_request_target`, which GitHub blocks on public repositories by default.
+# A PR from a fork gets a read-only token, so it is still checked but not labelled.
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, edited, reopened]
   issues:
     types: [opened, edited, reopened]
