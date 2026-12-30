@@ -6,6 +6,7 @@ import { toast } from "../toast.js";
 import { timeAgo } from "../format.js";
 import { createDialog } from "../dialog.js";
 import { setDisabled } from "../tip.js";
+import { setLeaveGuard, replaceUrl } from "../router.js";
 import { pageHeading, notice } from "./common.js";
 
 export const title = "Settings";
@@ -87,12 +88,29 @@ export function mount(container, { query, navigate }) {
   function setDraft(key, value) { draft[key] = value; paintFoot(); }
   function setSecret(key, value) { secrets[key] = value; if (value) secrets[`clear_${key}`] = false; paintFoot(); }
 
+  /* leaving with unsaved edits: in-app links and Back/Forward ask with a dialog, reload and close with the browser's */
+  const unsaved = () => Boolean(server) && dirty();
+  function confirmLeave() {
+    return new Promise((resolve) => {
+      let leave = false;
+      const d = createDialog({ title: "Discard unsaved changes?", size: "sm", role: "alertdialog", tone: "danger", onClose: () => resolve(leave) });
+      const keep = btn("btn--tertiary", "Keep editing", d.close);
+      d.body.append(h("p", { class: "hint hint--lead" }, "Your edits to Settings have not been saved. Leaving this page throws them away."));
+      d.footer.append(h("span", {}), h("div", { class: "dialog__actions" }, keep,
+        btn("btn--danger-solid", "Discard changes", () => { leave = true; d.close(); })));
+      keep.focus();
+    });
+  }
+  const unguard = setLeaveGuard({ dirty: unsaved, confirm: confirmLeave });
+  const beforeUnload = (e) => { if (unsaved()) e.preventDefault(); };
+  window.addEventListener("beforeunload", beforeUnload);
+
   /* nav + frame */
   function paintNav() {
     replace(navEl, GROUPS.map(([id, label]) => h("div", { class: "settings-nav__group", role: "group", "aria-labelledby": `settings-nav-${id}` },
       h("span", { class: "settings-nav__label", id: `settings-nav-${id}` }, label),
       SECTIONS.filter((s) => s.group === id).map((s) => h("a", { class: "settings-nav__item", href: `/settings?section=${s.id}`, "aria-current": s.id === section ? "page" : null,
-        onclick: (e) => { e.preventDefault(); section = s.id; history.replaceState({}, "", `/settings?section=${s.id}`); paintSection(); container.querySelector(`[aria-current="page"]`)?.focus(); } },
+        onclick: (e) => { e.preventDefault(); section = s.id; replaceUrl(`/settings?section=${s.id}`); paintSection(); container.querySelector(`[aria-current="page"]`)?.focus(); } },
         icon(s.icon), s.label)))));
     navEl.querySelector('[aria-current="page"]')?.scrollIntoView({ inline: "nearest", block: "nearest" });
   }
@@ -423,5 +441,5 @@ export function mount(container, { query, navigate }) {
   api.get("/settings").then((s) => { if (stopped) return; server = s; draft = { ...s.settings }; paintSection(); })
     .catch((e) => replace(bannerEl, notice("danger", e.message)));
   paintNav();
-  return () => { stopped = true; clearInterval(nextTimer); };
+  return () => { stopped = true; clearInterval(nextTimer); unguard(); window.removeEventListener("beforeunload", beforeUnload); };
 }
