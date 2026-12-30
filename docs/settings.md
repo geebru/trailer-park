@@ -6,7 +6,7 @@ Settings are saved with **Save changes** (or **Discard**). Connections are saved
 
 | Section | What it controls |
 |---|---|
-| **Connections** | Radarr and Sonarr instances: name, type, base URL (no username or password in it), API key. Editing a connection keeps its saved key unless you point it at a different server, which needs the key entered again. Radarr connections feed Movies, Sonarr connections feed Shows. |
+| **Connections** | Radarr and Sonarr instances: name, type, base URL (no username or password in it), API key. Editing a connection keeps its saved key unless you point it at a different server, which needs the key entered again. Radarr connections feed Movies, Sonarr connections feed Shows. **Path mapping** (optional) translates the Arr's folder prefix, such as `/data/media` or `D:\Media`, to the folder this container sees; the result must sit under **Media folder**. |
 | **Naming** | **Media folder** (default `/data/media`). **Trailer folder** (default `trailers`; leave blank to save beside the media file). **File name template** (default `{title} ({year}).trailer`; variables `{title}` and `{year}`). A live **Output preview**. |
 | **Behavior** | **Positive keywords** and **Negative keywords** and the **TV season fallback** (see [How a trailer is chosen](trailer-selection.md)), and the **YouTube search fallback** (off by default). |
 | **TMDB** | Your TMDB Read Access Token, with **Test key**. A test never saves: press **Save changes** to keep a value you tested. |
