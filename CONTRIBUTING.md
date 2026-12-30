@@ -105,7 +105,13 @@ Media operations require extra care:
 
 ## Testing changes
 
-There is no dedicated automated test suite included in the v0.7.0 archive. Contributors should describe the manual tests performed and add automated tests when practical, especially for bug fixes and path handling.
+The unit tests in `tests/` cover the file safety rules (what may be deleted, replaced or renamed) and run on every PR. They use only the standard library, and `engine.py` needs Linux, so on Windows or macOS run them in a container:
+
+```bash
+docker run --rm -v "$PWD:/src" -w /src python:3.12-alpine python -m unittest discover -s tests -v
+```
+
+Add a test when you change how files are handled. For everything else, describe the manual tests you performed.
 
 At a minimum, verify relevant cases before opening a pull request:
 
