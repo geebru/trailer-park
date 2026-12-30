@@ -5,7 +5,10 @@ LABEL org.opencontainers.image.title="Trailer Park" \
       org.opencontainers.image.source="https://github.com/geebru/trailer-park" \
       org.opencontainers.image.licenses="MIT"
 
-RUN apk add --no-cache \
+# The base image can lag behind Alpine's security fixes. CI passes the date so a cached layer is at most a day old.
+ARG APK_REFRESH=
+RUN apk upgrade --no-cache \
+ && apk add --no-cache \
       ffmpeg \
       curl \
       deno \

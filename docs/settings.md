@@ -2,7 +2,7 @@
 
 [README](../README.md) · [Using the app](using.md) · Settings · [How a trailer is chosen](trailer-selection.md) · [Command line and API](cli-and-api.md) · [Security](security.md) · [Upgrading](upgrading.md)
 
-Settings are saved with **Save changes** (or **Discard**). Connections are saved as you add them. The sections are grouped under **Setup** (how the app is configured) and **Library** (what you have decided about your titles, currently **Ignored**). Un-ignoring applies at once.
+Settings are saved with **Save changes** (or **Discard**). Leaving Settings with unsaved changes asks first. Connections are saved as you add them. The sections are grouped under **Setup** (how the app is configured) and **Library** (what you have decided about your titles, currently **Ignored**). Un-ignoring applies at once.
 
 | Section | What it controls |
 |---|---|
