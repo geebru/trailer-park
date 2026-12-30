@@ -282,7 +282,8 @@ Only the release workflow publishes to the project's registry. To test a publish
 2. Review the open release PR that release-please keeps up to date. It bumps the version (`APP_VERSION` in `engine.py`, the README release line) and adds the new `CHANGELOG.md` section from the commit history. Edit its notes so upgrade instructions are included. Do not bump the version by hand.
 3. Build a fresh image and complete functional tests using test media and persistent `/config`.
 4. Test the supported platforms separately, especially if claiming `arm64` compatibility.
-5. Merge the release PR. That creates the `vX.Y.Z` tag and the GitHub release. The release workflow then scans the full history for secrets and, if that is clean, builds and smoke tests the image and pushes it to GHCR as `X.Y.Z`, `X.Y` and `latest` (and `X` from 1.0), with the same version as the tag.
+5. Merge the release PR. That creates the `vX.Y.Z` tag and the GitHub release. The release workflow then scans the full history for secrets and, if that is clean, builds, smoke tests and vulnerability scans the image and pushes it to GHCR as `X.Y.Z`, `X.Y` and `latest` (and `X` from 1.0), with the same version as the tag.
+   The scan (Grype) fails on high or critical vulnerabilities that have a fix, and nothing is published. Fix them, or list one that does not apply in `.grype.yaml` with the reason. The "Image scan" workflow scans the latest release weekly.
 6. Check the release run in the Actions tab: the secret scan and image jobs should be green, and the package page should list the new tags for both `linux/amd64` and `linux/arm64`.
 7. Check that the GitHub release carries the matching `CHANGELOG.md` section, including any deployment/upgrade instructions.
 8. Recreate a test installation using the published image (or rebuilt source), check logs, confirm `/config` persistence, and verify media permissions.
