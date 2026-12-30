@@ -31,6 +31,7 @@ COPY app.py .
 COPY api.py .
 COPY library_cache.py .
 COPY jobs.py .
+COPY auth.py .
 COPY templates ./templates
 COPY static ./static
 

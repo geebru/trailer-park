@@ -24,6 +24,8 @@ async function request(method, path, body) {
   try { data = await response.json(); } catch { /* empty or non-JSON body */ }
   if (!response.ok) {
     const err = data && data.error;
+    // The session ended (or the password changed): log in, then come back here.
+    if (err?.code === "unauthorized") location.assign(`/login?next=${encodeURIComponent(location.pathname + location.search)}`);
     throw new ApiError(response.status, err?.code || "error", err?.message || `Request failed (${response.status}).`, data);
   }
   return data;

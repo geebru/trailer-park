@@ -8,6 +8,7 @@ HTML and CSS expert, comfortable enough in JS for design-system work, no hard to
 ## Layout
 - `engine.py`: all logic, no Flask. Nothing imports `app`.
 - `api.py`: JSON API blueprint at `/api`. `app.py`: HTML shell routes, `/health`, CLI.
+- `auth.py`: the optional login (`AUTH_PASSWORD`, `API_TOKEN`), login and logout routes.
 - `jobs.py`: in-memory jobs and batches. `library_cache.py`: item snapshots, rescans in the background.
 - `templates/shell.html` + `static/ui/` is the whole front end. No build step.
 - `tests/`: unit tests (standard library `unittest`) for the file safety rules under "Behavior to keep".
@@ -26,6 +27,7 @@ HTML and CSS expert, comfortable enough in JS for design-system work, no hard to
 - Add a page: route in `main.js`, module in `pages/` exporting `title` and `mount(container, {query, navigate})` (may return cleanup).
 
 ## API conventions
+- With `AUTH_PASSWORD` set, everything but `/health`, `/login` and `/static/` needs a session, or on `/api` the `API_TOKEN` bearer (401 `unauthorized`).
 - Mutating requests need `Content-Type: application/json` (else 415). Errors: `{"error":{"code","message"}}`.
 - Long actions return 202 `{"job":{...}}`; poll `GET /api/jobs/<id>?after=<seq>`. One active job per item (409 `job_active`).
 - Items are addressed `/api/items/<connection_id>/<item_id>`. No library IDs; each connection is one synthetic library.
@@ -43,7 +45,7 @@ HTML and CSS expert, comfortable enough in JS for design-system work, no hard to
 
 ## Checking changes
 - Tests: `python -m unittest discover -s tests` (Linux; CI runs them on every PR). Add one when file handling changes.
-- Python: `python -m py_compile engine.py api.py app.py jobs.py library_cache.py`, then exercise endpoints with Flask's test client or the dev stack. `engine.py` imports `fcntl`, so it only runs in Docker/Linux, not natively on Windows.
+- Python: `python -m py_compile engine.py api.py app.py auth.py jobs.py library_cache.py`, then exercise endpoints with Flask's test client or the dev stack. `engine.py` imports `fcntl`, so it only runs in Docker/Linux, not natively on Windows.
 - Front end: load the page in the browser pane and check the console. Scan every page the change touches with the vendored axe-core at 1280 px and 390 px, following `dev/axe/README.md` (paste `dev/axe/scan.js`; the dev stack serves axe). Do not download another copy of axe-core or any other script without asking the owner. Any violation is yours to explain or fix.
 - Dev stack, from the checkout you are working in: `python dev/stack.py up|status|down` (creates settings and fake media if missing, picks a free port from 8100 and a name unique to this checkout; details in `dev/README.md`). Restart the app container after Python edits (`docker restart <name>`, name from `status`); refresh the browser after template/static edits. The owner's stack may run on 8080: only ever stop or remove containers you started.
 - Do not leave test fixtures in `dev/media`; reset with `dev/make_media.py --reset`.

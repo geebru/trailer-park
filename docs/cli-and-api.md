@@ -21,7 +21,13 @@ Use `--tmdb-id 496243 --type movie` (or `--type tv`) instead of `--yt-id` to let
 
 ## API
 
-The interface is a client of a JSON API under `/api`, with no authentication. `GET /health` returns the status, version and yt-dlp version.
+The interface is a client of a JSON API under `/api`. `GET /health` returns the status, version and yt-dlp version.
+
+With `AUTH_PASSWORD` set, `/api` answers `401` (`unauthorized`) without a login. For scripts, set `API_TOKEN` to a long random value and send it as a header (`/health` needs neither):
+
+```bash
+curl -H "Authorization: Bearer $API_TOKEN" http://SERVER-IP:8080/api/overview
+```
 
 - Requests that change something need `Content-Type: application/json` (otherwise 415). Errors look like `{"error": {"code": "...", "message": "..."}}`.
 - Long actions (grab, replace, batches) return 202 with a job, which you poll with `GET /api/jobs/<id>?after=<seq>`. Only one job can be active per title (409 `job_active`).

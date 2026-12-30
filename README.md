@@ -66,8 +66,15 @@ The image is published for `linux/amd64` and `linux/arm64`. Tags are `X.Y.Z`, `X
 
 `/health` always answers, so Docker health checks work with any name.
 
+**Login (optional).** Set `AUTH_PASSWORD` to require a password for the interface and the API, and restart. To change or recover it, edit the value and restart. Scripts can use `API_TOKEN` instead ([API](docs/cli-and-api.md#api)).
+
+```yaml
+    environment:
+      AUTH_PASSWORD: "choose a long one"
+```
+
 > [!WARNING]
-> Trailer Park has **no login**. Anyone who can reach its port can change settings and delete the trailers it manages. Keep it on a trusted network, or behind a VPN or an authenticating reverse proxy. See [Security](docs/security.md).
+> The login is **off by default**: until you set `AUTH_PASSWORD`, anyone who can reach the port can change settings and delete the trailers it manages. Even with it, keep the app on a trusted network, or behind a VPN or a reverse proxy with HTTPS. See [Security](docs/security.md).
 
 ## First run
 

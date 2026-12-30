@@ -4,6 +4,7 @@ import os
 
 from flask import Flask, jsonify, redirect, render_template, request
 
+import auth
 import engine
 from engine import *  # noqa: F401,F403  (see engine.py header)
 import library_cache
@@ -77,6 +78,9 @@ def refuse_unexpected_host():
     if request.path.startswith("/api/"):
         return jsonify({"error": {"code": "host_not_allowed", "message": message}}), 421
     return message, 421, {"Content-Type": "text/plain; charset=utf-8"}
+
+
+auth.init_app(app)      # after the host check, so that one runs first
 
 
 @app.route("/health", methods=["GET"])

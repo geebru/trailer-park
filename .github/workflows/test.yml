@@ -16,5 +16,7 @@ jobs:
         with:
           persist-credentials: false
 
-      # engine.py and its tests use only the standard library.
+      # auth.py and its tests need Flask.
+      - run: pip install -r requirements.txt
+
       - run: python3 -m unittest discover -s tests -v

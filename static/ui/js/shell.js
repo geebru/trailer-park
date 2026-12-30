@@ -166,7 +166,11 @@ export function buildShell(root) {
     toggleButton,
     h("nav", { class: "nav", "aria-label": "Primary" },
       NAV.map((n) => h("a", { class: "nav__item", href: n.href, "data-route": n.route, title: n.label },
-        icon(n.icon, "icon nav__icon"), h("span", { class: "nav__text" }, n.label)))),
+        icon(n.icon, "icon nav__icon"), h("span", { class: "nav__text" }, n.label))),
+      // A plain form: logging out is a full page load, and it needs no script of its own.
+      document.documentElement.dataset.auth === "on" && h("form", { class: "nav__logout", method: "post", action: "/logout" },
+        h("button", { type: "submit", class: "nav__item nav__item--button", title: "Log out" },
+          icon("arrow-right", "icon nav__icon"), h("span", { class: "nav__text" }, "Log out")))),
     jobsEl,
     servicesEl,
     collapsedBadge);
