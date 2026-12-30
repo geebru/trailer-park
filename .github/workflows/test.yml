@@ -1,0 +1,20 @@
+name: Tests
+
+on:
+  pull_request:
+
+permissions: {}
+
+jobs:
+  test:
+    name: Unit tests
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # engine.py and its tests use only the standard library.
+      - run: python3 -m unittest discover -s tests -v

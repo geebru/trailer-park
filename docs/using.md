@@ -38,4 +38,4 @@ A download opens a live log with progress. **Run in background** closes it witho
 
 ## Activity
 
-A paged log of what happened: trailers downloaded (including manual ones), no suitable match found, failed downloads, renames, removed files, ignored and un-ignored titles, batches finished or cancelled, yt-dlp updates, maintenance, and one entry per connection each time you press **Sync now** (so a check that found nothing, or failed, is still visible; the scheduled checks are not logged). Entries older than the retention period are removed automatically.
+A paged log of what happened: trailers downloaded (including manual ones), no suitable match found, failed downloads, renames, removed files, ignored and un-ignored titles, batches finished or cancelled, yt-dlp updates, maintenance, and one entry per connection each time you press **Sync now** (so a check that found nothing, or failed, is still visible; the scheduled checks are not logged). A long or multi-line message is cut short in the list; open **Full message** under it to read all of it. Entries older than the retention period are removed automatically.
