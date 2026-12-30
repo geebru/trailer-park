@@ -316,10 +316,9 @@ export function mount(container, { query, navigate }) {
       try {
         const body = secrets[key] ? { [key]: secrets[key] } : {};
         const r = await api.post(`/settings/test/${service}`, body);
-        server.configured = r.configured; secrets[key] = "";
         replace(result, notice("info", r.message || "Works."));
-        paintSection();
-      } catch (e) { replace(result, notice("danger", e.message)); setDisabled(test, null); }
+      } catch (e) { replace(result, notice("danger", e.message)); }
+      setDisabled(test, null);
     }, service === "discord" ? "play" : "check");
     return h("div", { class: "stack" },
       h("div", { class: "field" },

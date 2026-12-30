@@ -1,6 +1,6 @@
 # Trailer Park
 
-Downloads local trailers for your Radarr and Sonarr titles. It looks each title up on TMDB, picks the best trailer, downloads it from YouTube with yt-dlp, and saves it next to the media in a layout that Plex and Jellyfin pick up. Everything is managed from one web interface.
+Downloads local trailers for your Radarr and Sonarr titles. It looks each title up on TMDB, picks the best trailer, downloads it from YouTube with yt-dlp, and saves it next to the media in a layout that Silo, Jellyfin, or Plex pick up. Everything is managed from one web interface.
 
 > [!IMPORTANT]
 > **Built with AI.** Trailer Park is developed with heavy AI assistance. A human plans the work, reviews the changes and oversees the result, but much of the code and documentation is written by AI. If something looks wrong, please open an issue.
@@ -71,7 +71,7 @@ The image is published for `linux/amd64` and `linux/arm64`. Tags are `X.Y.Z`, `X
 
 ## First run
 
-1. **Settings → TMDB:** paste your TMDB **API Read Access Token** (the long one, not the short v3 key), then press **Test key**. A successful test saves it.
+1. **Settings → TMDB:** paste your TMDB **API Read Access Token** (the long one, not the short v3 key), press **Test key** to check it, then **Save changes**.
 2. **Settings → Connections:** press **Add connection**, choose Radarr or Sonarr, and enter a name, the base URL (for example `http://radarr:7878` or `http://sonarr:8989`) and the API key. **Test and save** checks both first.
 3. **Settings → Naming:** make sure **Media folder** is the folder your libraries sit under, and check the **Output preview**.
 4. Open **Trailers**, find a title in the Missing view and press **Grab**. Or press **Grab N missing** to do them all.

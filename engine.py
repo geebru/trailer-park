@@ -3977,7 +3977,7 @@ def apply_settings_update(body):
 
 
 def test_service(service, body):
-    """Test TMDB or Discord with the submitted (or stored) secret, saving it on success."""
+    """Test TMDB or Discord with the submitted (or stored) secret. Saves nothing."""
     form = {k: v for k, v in body.items()}
     for key in SECRET_SETTING_KEYS:
         form[f"clear_{key}"] = "1" if body.get(f"clear_{key}") is True else ""
@@ -4029,8 +4029,7 @@ def test_tmdb_connection(form):
     data = tmdb_get_with_token(token, "/configuration")
     if not data.get("images"):
         raise RuntimeError("TMDB returned an unexpected response.")
-    save_settings({"tmdb_api_key": token})
-    return "TMDB connected successfully. Settings saved."
+    return "TMDB connected successfully."
 
 
 def test_discord_connection(form):
@@ -4041,8 +4040,7 @@ def test_discord_connection(form):
         "🎬 Trailer Park connected",
         "Discord webhook test successful."
     )
-    save_settings({"discord_webhook_url": webhook})
-    return "Discord test message sent successfully. Settings saved."
+    return "Discord test message sent successfully."
 
 
 def test_and_save_arr_connection(payload):
