@@ -8,8 +8,9 @@ name: Title format
 # A PR from a fork gets a read-only token, so it is still checked but not labelled.
 
 on:
+  # synchronize: the check is required, so every new head commit needs its own result.
   pull_request:
-    types: [opened, edited, reopened]
+    types: [opened, edited, reopened, synchronize]
   issues:
     types: [opened, edited, reopened]
 
