@@ -78,6 +78,10 @@ Change the size of the library: `docker compose -f docker-compose.dev.yml run --
 
 Add `--latency-ms 800` to a mock's `command:` in `docker-compose.dev.yml`.
 
+## Simulate different media paths
+
+Add `--report-root /arr/media` to a mock's `command:` in `docker-compose.dev.yml`. Its titles disappear until that connection's **Path mapping** is `/arr/media` to `/data/media`.
+
 ## Using your real Arrs (read-only look)
 
 In the app's Settings, point a connection at your Arr's LAN address and API key. Library and

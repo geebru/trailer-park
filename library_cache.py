@@ -164,7 +164,8 @@ def _refresh_connection(connection):
     _set_health(cid, True, "")
 
     try:
-        roots = [r.get("path", "") for r in E.arr_get(connection, "/api/v3/rootfolder") if r.get("path")]
+        roots = [E.map_arr_path(r["path"], connection)
+                 for r in E.arr_get(connection, "/api/v3/rootfolder") if r.get("path")]
     except Exception:
         roots = st["roots"]
 

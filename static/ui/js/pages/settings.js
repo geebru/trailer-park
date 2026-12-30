@@ -172,7 +172,8 @@ export function mount(container, { query, navigate }) {
     const el = card(
       h("div", { class: "split" },
         h("div", { class: "row-gap" }, h("div", { class: "file__icon" }, icon(c.type === "radarr" ? "film" : "tv")),
-          h("div", {}, h("div", { class: "card__title" }, c.name), h("div", { class: "hint mono" }, c.url))),
+          h("div", {}, h("div", { class: "card__title" }, c.name), h("div", { class: "hint mono card__address" }, c.url),
+            c.path_from ? h("div", { class: "hint mono card__address" }, `${c.path_from} → ${c.path_to}`) : null)),
         h("div", { class: "row-gap" }, status,
           btn("btn--tertiary btn--sm", "Edit", () => { holder.replaceChildren(connectionForm(c, () => { replace(holder); rerender(); }, () => replace(holder))); }, "pen"),
           btn("btn--tertiary btn--sm btn--danger", "Remove", () => removeConnection(c, rerender), "trash"))),
@@ -180,7 +181,8 @@ export function mount(container, { query, navigate }) {
     return el;
   }
   function connectionForm(existing, done, cancel) {
-    const f = { name: existing?.name || "", type: existing?.type || "radarr", url: existing?.url || "", api_key: "" };
+    const f = { name: existing?.name || "", type: existing?.type || "radarr", url: existing?.url || "", api_key: "",
+      path_from: existing?.path_from || "", path_to: existing?.path_to || "" };
     const err = h("div", {});
     const typeSel = selectInput([["radarr", "Radarr"], ["sonarr", "Sonarr"]], f.type, (v) => { f.type = v; });
     typeSel.el.disabled = !!existing;
@@ -190,6 +192,8 @@ export function mount(container, { query, navigate }) {
       : sameServer(f.url, existing.url) ? "Leave blank to keep the saved key" : "Enter the API key for this server";
     const url = textInput(f.url, (v) => { f.url = v; key.el.placeholder = keyHint(); }, { placeholder: "http://radarr:7878" });
     const key = textInput("", (v) => { f.api_key = v; }, { type: "password", placeholder: keyHint() });
+    const from = textInput(f.path_from, (v) => { f.path_from = v; }, { placeholder: "/data/media" });
+    const to = textInput(f.path_to, (v) => { f.path_to = v; }, { placeholder: "/media" });
     const go = btn("btn--primary", "Test and save", async () => {
       setDisabled(go, "Testing the connection…"); replace(err);
       try {
@@ -204,6 +208,8 @@ export function mount(container, { query, navigate }) {
     return h("form", { class: "subform", onsubmit: (e) => { e.preventDefault(); go.click(); } },
       h("div", { class: "grid2" }, field("Name", null, name.el, name.id), field("Type", existing ? "Can't be changed" : null, typeSel.el, typeSel.id),
         field("Base URL", null, url.el, url.id), field("API key", null, key.el, key.id)),
+      group("Path mapping", "Optional. Fill in both only if Radarr or Sonarr sees your media at a different path than Trailer Park does.",
+        h("div", { class: "grid2" }, field("Path in Radarr or Sonarr", null, from.el, from.id), field("Path in Trailer Park", null, to.el, to.id))),
       err, h("div", { class: "dialog__actions" }, btn("btn--tertiary", "Cancel", cancel), go));
   }
   function removeConnection(c, rerender) {
