@@ -10,6 +10,7 @@ HTML and CSS expert, comfortable enough in JS for design-system work, no hard to
 - `api.py`: JSON API blueprint at `/api`. `app.py`: HTML shell routes, `/health`, CLI.
 - `jobs.py`: in-memory jobs and batches. `library_cache.py`: item snapshots, rescans in the background.
 - `templates/shell.html` + `static/ui/` is the whole front end. No build step.
+- `tests/`: unit tests (standard library `unittest`) for the file safety rules under "Behavior to keep".
 - `dev/`: mock Arrs, fake media, `docker-compose.dev.yml` (bind-mounts source; restart the container to pick up edits).
 - `Dockerfile` copies files one by one and `.dockerignore` is an allowlist: a new module or folder the app needs must be added to both, or the image will not have it. Flask and Waitress are pinned in `requirements.txt`; yt-dlp is deliberately not. The image runs as root by default and must also work when compose sets `user:` (`XDG_CACHE_HOME=/tmp/.cache` keeps yt-dlp's and deno's caches writable for any user). Never write outside `/config`, the media folders and `/tmp`.
 
@@ -41,6 +42,7 @@ HTML and CSS expert, comfortable enough in JS for design-system work, no hard to
 - `only_monitored` (off by default) makes the watcher and batches skip titles the Arr has unmonitored. Grabbing by hand is never blocked.
 
 ## Checking changes
+- Tests: `python -m unittest discover -s tests` (Linux; CI runs them on every PR). Add one when file handling changes.
 - Python: `python -m py_compile engine.py api.py app.py jobs.py library_cache.py`, then exercise endpoints with Flask's test client or the dev stack. `engine.py` imports `fcntl`, so it only runs in Docker/Linux, not natively on Windows.
 - Front end: load the page in the browser pane and check the console. Scan every page the change touches with the vendored axe-core at 1280 px and 390 px, following `dev/axe/README.md` (paste `dev/axe/scan.js`; the dev stack serves axe). Do not download another copy of axe-core or any other script without asking the owner. Any violation is yours to explain or fix.
 - Dev stack, from the checkout you are working in: `python dev/stack.py up|status|down` (creates settings and fake media if missing, picks a free port from 8100 and a name unique to this checkout; details in `dev/README.md`). Restart the app container after Python edits (`docker restart <name>`, name from `status`); refresh the browser after template/static edits. The owner's stack may run on 8080: only ever stop or remove containers you started.

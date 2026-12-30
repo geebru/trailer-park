@@ -28,7 +28,8 @@ export function mount(container, { query, navigate }) {
         const d = describeActivity(e);
         return h("li", { class: "activity-row" },
           h("div", { class: "activity-row__what" }, icon(d.icon, `icon tone-${d.tone}`), h("span", {}, d.title)),
-          h("div", { class: "activity-row__detail" }, d.sub),
+          h("div", { class: "activity-row__detail" }, d.sub, d.full ? h("details", { class: "disclosure" },
+            h("summary", {}, "Full message"), h("p", { class: "disclosure__body activity-row__full" }, d.full)) : null),
           h("time", { class: "activity-row__time mono", datetime: e.ts || "", title: e.ts ? new Date(e.ts).toLocaleString() : "" }, timeAgo(e.ts)));
       }) : h("li", { class: "activity-empty" }, "No activity yet."));
       replace(pagerEl, data.pages > 1 && [
