@@ -1,0 +1,3 @@
+# Findings the image scan ignores. Every entry needs a comment saying why it cannot be fixed or does not apply.
+# Format: https://github.com/anchore/grype#specifying-matches-to-ignore
+ignore: []
