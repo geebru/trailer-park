@@ -139,6 +139,22 @@ safe_target() {
     fi
 }
 
+# After a successful download to "$1": removes other videos in the trailer folder whose name ends in "trailer".
+# Does nothing when trailers are saved directly in the media folder.
+remove_old_trailers() {
+    [ -n "$(printf '%s' "$TRAILER_FOLDER" | sed 's|/*$||')" ] || return 0
+    for _old in "$(dirname "$1")"/*; do
+        [ -f "$_old" ] && [ ! -L "$_old" ] || continue
+        [ "$_old" -ef "$1" ] && continue
+        _base="${_old##*/}"
+        printf '%s' "${_base##*.}" | grep -Eiqx 'mkv|mp4|m4v|avi|mov|webm' || continue
+        printf '%s' "${_base%.*}" | grep -Eiq '(^|[ ._-])trailer[0-9]*$' || continue
+        printf '%s' "${_base%.*}" | grep -Eiq '(^|[ ._-])s[0-9]{1,2}[ ._-]?e[0-9]{1,3}' && continue
+        [ "$(stat -c %s "$_old")" -le 2147483648 ] || continue
+        rm -f "$_old" && log "Removed old trailer: $_old"
+    done
+}
+
 download() {
     safe_target "$2" mkv || return 1
     if [ "${DRY_RUN:-0}" = "1" ]; then
@@ -163,7 +179,10 @@ download() {
     for _file in "$_new".*; do
         [ -f "$_file" ] || continue
         _ext="${_file##*.}"
-        if safe_target "$2" "$_ext" && mv -f "$_file" "$2.$_ext"; then return 0; fi
+        if safe_target "$2" "$_ext" && mv -f "$_file" "$2.$_ext"; then
+            remove_old_trailers "$2.$_ext"
+            return 0
+        fi
     done
     rm -f "$_new".*
     refuse "No trailer was saved."

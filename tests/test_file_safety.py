@@ -152,6 +152,23 @@ class ManualScript(FileSafetyTest):
         self.assertEqual(self.run_script().returncode, 0)
         self.assertEqual((self.read(old), self.read(other)), (b"new", b"old"))
 
+    def test_a_download_removes_older_trailers_only(self):
+        self.make("trailers/Film-trailer.mp4")
+        self.make("trailers/Old Name (2001).Trailer2.mkv")
+        self.make("trailers/another.mkv")
+        self.make("trailers/Show S01E01 trailer.mkv")
+        self.make("trailers/Film-trailer.srt")
+        self.make("Film (2001)-trailer.mkv")
+        self.assertEqual(self.run_script().returncode, 0)
+        self.assertEqual(self.files(), [
+            "Film (2001)-trailer.mkv", "Film (2001).mkv", "trailers/Film (2001).trailer.mkv",
+            "trailers/Film-trailer.srt", "trailers/Show S01E01 trailer.mkv", "trailers/another.mkv"])
+
+    def test_nothing_is_removed_without_a_trailer_folder(self):
+        self.make("Film-trailer.mkv")
+        self.assertEqual(self.run_script(trailer_folder="/").returncode, 0)
+        self.assertEqual(self.files(), ["Film (2001).mkv", "Film (2001).trailer.mkv", "Film-trailer.mkv"])
+
 
 class Detection(FileSafetyTest):
     def test_only_trailers_are_detected(self):
