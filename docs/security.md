@@ -6,7 +6,7 @@
 
 ## Local network
 
-**Require login → Except from the local network** skips the login, for the interface and the API, when all of these hold:
+**Require login → Yes, except from the local network** skips the login, for the interface and the API, when all of these hold:
 
 - the visitor's address is private (`10.x`, `172.16-31.x`, `192.168.x`, `169.254.x`, loopback, or their IPv6 equivalents);
 - the request has no `Forwarded`, `X-Forwarded-For`, `X-Forwarded-Host`, `X-Forwarded-Proto` or `X-Real-IP` header;
@@ -14,7 +14,7 @@
 
 Everyone else still logs in, including Tailscale addresses (`100.64.x`) and your own domain. Anyone who gets in this way can also change the password, so only use it if you trust everything on your network.
 
-It cannot tell visitors apart if something in front of the app replaces their address with a private one and adds none of those headers. That includes a reverse proxy that is not set to send them, a TCP tunnel, and some Docker setups (Docker Desktop, or rootless Docker). If Trailer Park is reachable from the internet that way, choose **Always**.
+It cannot tell visitors apart if something in front of the app replaces their address with a private one and adds none of those headers. That includes a reverse proxy that is not set to send them, a TCP tunnel, and some Docker setups (Docker Desktop, or rootless Docker). If Trailer Park is reachable from the internet that way, choose **Yes**.
 
 ## Everything else
 

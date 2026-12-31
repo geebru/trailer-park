@@ -29,7 +29,7 @@ const INTERVALS = [[0, "Off"], [5, "5 minutes"], [10, "10 minutes"], [15, "15 mi
 const RETENTION = [[60, "60 days"], [90, "90 days"], [180, "180 days"], [365, "1 year"], [0, "Forever"]];
 const SEASON_FALLBACK = [["first", "First season (spoiler-free)"], ["latest", "Latest season"], ["off", "Off"]];
 const QUALITY = [[480, "480p"], [720, "720p"], [1080, "1080p"], [2160, "4K"]];
-const REQUIRE_LOGIN = [["off", "Always"], ["on", "Except from the local network"]];
+const REQUIRE_LOGIN = [["no", "No"], ["always", "Yes"], ["local", "Yes, except from the local network"]];
 
 /* ── Small form pieces ─────────────────────────────────────────────── */
 let uid = 0;
@@ -73,6 +73,7 @@ export function mount(container, { query, navigate }) {
   let draft = {};                    // editable copy of public settings
   let secrets = {};                  // {tmdb_api_key, discord_webhook_url, auth_password, clear_*}
   let confirmation = "";             // the new password, typed again
+  let loginChoice = null;            // unsaved "Require login" answer
   let newToken = "";                 // shown once, right after it is made
   let ytdlp = null;
   let stopped = false;
@@ -88,7 +89,10 @@ export function mount(container, { query, navigate }) {
       h("section", { class: "panel settings__panel", "aria-labelledby": "settings-title" }, headEl, bodyEl, footEl))));
 
   const dirtyKeys = () => Object.keys(draft).filter((k) => String(draft[k]) !== String(server.settings[k]));
-  const dirty = () => dirtyKeys().length > 0 || SECRET_KEYS.some((k) => secrets[k] || secrets[`clear_${k}`]);
+  // "Require login" is one question to the visitor; the server knows it as "is there a password" plus the local exception.
+  const savedLogin = () => !server.auth.password ? "no" : server.settings.auth_local_bypass === "on" ? "local" : "always";
+  const loginMode = () => loginChoice ?? savedLogin();
+  const dirty = () => dirtyKeys().length > 0 || loginMode() !== savedLogin() || SECRET_KEYS.some((k) => secrets[k] || secrets[`clear_${k}`]);
   function setDraft(key, value) { draft[key] = value; paintFoot(); }
   function setSecret(key, value) { secrets[key] = value; if (value) secrets[`clear_${key}`] = false; paintFoot(); }
 
@@ -129,21 +133,28 @@ export function mount(container, { query, navigate }) {
         setDisabled(btn("btn--tertiary", "Discard", discard), !d && "No changes to discard"),
         setDisabled(btn("btn--primary", "Save changes", save), !d && "No changes to save")));
   }
-  function discard() { draft = { ...server.settings }; secrets = {}; confirmation = ""; saveMsg = ""; paintSection(); }
+  function discard() { draft = { ...server.settings }; secrets = {}; confirmation = ""; loginChoice = null; saveMsg = ""; paintSection(); }
   async function save() {
-    if (secrets.auth_password && secrets.auth_password !== confirmation) {
-      replace(bannerEl, notice("danger", "The two passwords don't match.")); window.scrollTo(0, 0); return;
-    }
+    const mode = loginMode();
+    const refuse = (message) => { replace(bannerEl, notice("danger", message)); window.scrollTo(0, 0); };
+    if (mode !== "no" && !server.auth.password && !secrets.auth_password) return refuse("Enter a password to turn login on.");
+    if (secrets.auth_password && secrets.auth_password !== confirmation) return refuse("The two passwords don't match.");
+    const turningOff = mode === "no" && server.auth.password;
+    if (turningOff && !await confirmAction("Turn off login?",
+      "The password and API token are removed, and anyone who can reach Trailer Park can use it. Anything using the token, such as a plugin, needs a new one if you turn login on again.",
+      "Turn off login")) return;
     const payload = {};
     for (const k of dirtyKeys()) payload[k] = draft[k];
     for (const k of SECRET_KEYS) {
       if (secrets[k]) payload[k] = secrets[k];
       if (secrets[`clear_${k}`]) payload[`clear_${k}`] = true;
     }
+    if (turningOff) payload.clear_auth_password = true;
     try {
       server = await api.put("/settings", payload);
-      draft = { ...server.settings }; secrets = {}; confirmation = ""; replace(bannerEl);
+      draft = { ...server.settings }; secrets = {}; confirmation = ""; loginChoice = null; replace(bannerEl);
       if (payload.auth_password) document.documentElement.dataset.auth = "on";   // shows Log out
+      if (turningOff) { document.documentElement.dataset.auth = ""; newToken = ""; }
       saveMsg = "Changes saved";
       paintSection();
       setTimeout(() => { saveMsg = ""; if (!stopped) paintFoot(); }, 2500);
@@ -465,43 +476,44 @@ export function mount(container, { query, navigate }) {
   }
   // Removals apply at once, after asking. Other unsaved edits on the page are kept.
   async function removeNow(payload) {
-    const edits = dirtyKeys().filter((k) => k !== "auth_local_bypass").map((k) => [k, draft[k]]);
+    const edits = dirtyKeys().map((k) => [k, draft[k]]);
     try {
       server = await api.put("/settings", payload);
       draft = { ...server.settings, ...Object.fromEntries(edits) };
       newToken = ""; replace(bannerEl);
-      if (!server.auth.password) document.documentElement.dataset.auth = "";
       paintSection();
     } catch (e) { toast(e.message, "danger"); }
   }
   function security() {
     const auth = server.auth;
     const status = (on, yes) => on ? h("span", { class: "status status--success" }, yes) : h("span", { class: "status" }, "Not set");
+    const current = loginMode();
 
-    const mode = selectInput(REQUIRE_LOGIN, draft.auth_local_bypass, (v) => setDraft("auth_local_bypass", v));
-    const allowMode = () => { mode.el.disabled = !auth.password && !secrets.auth_password; };
-    allowMode();
+    // With AUTH_PASSWORD set there is a password whatever is chosen here, so "No" is not offered.
+    const mode = selectInput(auth.password_from_env ? REQUIRE_LOGIN.filter(([v]) => v !== "no") : REQUIRE_LOGIN, current, (v) => {
+      loginChoice = v;
+      if (v === "no") { delete secrets.auth_password; confirmation = ""; }
+      setDraft("auth_local_bypass", v === "local" ? "on" : "off");
+      paintSection();
+      bodyEl.querySelector("select")?.focus();
+    });
 
     const passwordFields = () => {
       if (auth.password_from_env) return h("div", { class: "field" },
         h("div", { class: "field__head" }, h("span", { class: "label" }, "Password"), status(true, "Set")),
-        h("p", { class: "hint" }, "Set by the AUTH_PASSWORD environment variable. Change or remove it there."));
+        h("p", { class: "hint" }, "Set by the AUTH_PASSWORD environment variable. Change it there, or remove it to turn login off."));
       const attrs = { type: "password", autocomplete: "new-password" };
-      const first = textInput(secrets.auth_password || "", (v) => { setSecret("auth_password", v); allowMode(); }, attrs);
+      const first = textInput(secrets.auth_password || "", (v) => setSecret("auth_password", v), attrs);
       const second = textInput(confirmation, (v) => { confirmation = v; }, attrs);
       return h("div", { class: "stack" },
         field(auth.password ? "New password" : "Password",
           auth.password ? "Leave blank to keep the current one" : `At least ${auth.min_password_length} characters`,
           first.el, first.id, status(auth.password, "Set")),
-        field("Confirm password", null, second.el, second.id),
-        auth.password ? h("div", { class: "row-gap" }, btn("btn--tertiary btn--danger", "Turn off login", async () => {
-          if (await confirmAction("Turn off login?", "Anyone who can reach Trailer Park will be able to use it. The password and the API token are removed.", "Turn off login"))
-            removeNow({ clear_auth_password: true });
-        }, "trash")) : null);
+        field("Confirm password", null, second.el, second.id));
     };
 
     const tokenBlock = () => {
-      if (!auth.password) return h("p", { class: "muted" }, "Set a password first. Until then the API is open and needs no token.");
+      if (!auth.password) return h("p", { class: "muted" }, "Save your password first, then generate a token here.");
       const shown = textInput(newToken, () => {}, { readonly: true, onfocus: (e) => e.target.select() });
       const copy = btn("btn--secondary", "Copy", async () => {
         try { await navigator.clipboard.writeText(newToken); toast("Token copied.", "success"); }
@@ -528,12 +540,12 @@ export function mount(container, { query, navigate }) {
     };
 
     return h("div", { class: "stack stack--loose narrow" },
-      group("Login", auth.password ? "Login is on." : "Login is off until you set a password.",
-        passwordFields(),
+      h("div", { class: "stack" },
         h("div", { class: "field" },
-          field("Require login", auth.password ? null : "Needs a password", mode.el, mode.id),
-          h("p", { class: "hint" }, "The local network means a direct visit from a private address. Visits through a reverse proxy that sends forwarding headers, such as X-Forwarded-For, still have to log in. This cannot detect a proxy that sends none, or a Docker setup that hides the visitor's real address, so don't use it if Trailer Park is reachable from the internet that way."))),
-      group("API token", "For scripts and plugins, sent as “Authorization: Bearer …”. It opens the API only.", tokenBlock()));
+          field("Require login", null, mode.el, mode.id),
+          current === "local" ? h("p", { class: "hint" }, "The local network means a direct visit from a private address. Visits through a reverse proxy that sends forwarding headers, such as X-Forwarded-For, still have to log in. This cannot detect a proxy that sends none, or a Docker setup that hides the visitor's real address, so don't use it if Trailer Park is reachable from the internet that way.") : null),
+        current === "no" ? null : passwordFields()),
+      current === "no" ? null : group("API token", "For scripts and plugins, sent as “Authorization: Bearer …”. It opens the API only.", tokenBlock()));
   }
 
   /* ── Boot ────────────────────────────────────────────────────────── */
