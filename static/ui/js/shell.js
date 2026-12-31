@@ -171,7 +171,7 @@ export function buildShell(root) {
     servicesEl,
     collapsedBadge,
     // A plain form: logging out is a full page load, and it needs no script of its own.
-    document.documentElement.dataset.auth === "on" && h("form", { class: "logout", method: "post", action: "/logout" },
+    h("form", { class: "logout", method: "post", action: "/logout" },
       h("button", { type: "submit", class: "nav__item nav__item--button", title: "Log out" },
         icon("arrow-right", "icon nav__icon"), h("span", { class: "nav__text" }, "Log out"))));
 

@@ -202,6 +202,7 @@ body[data-sidebar="collapsed"] .sidebar__toggle-icon {
   text-align: start;
 }
 
+:root:not([data-auth="on"]) .logout { display: none; }
 .logout {
   margin-top: var(--space-2);
 }

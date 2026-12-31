@@ -8,7 +8,7 @@ HTML and CSS expert, comfortable enough in JS for design-system work, no hard to
 ## Layout
 - `engine.py`: all logic, no Flask. Nothing imports `app`.
 - `api.py`: JSON API blueprint at `/api`. `app.py`: HTML shell routes, `/health`, CLI.
-- `auth.py`: the optional login (`AUTH_PASSWORD`, `API_TOKEN`), login and logout routes.
+- `auth.py`: the optional login (who gets in, sessions, local network exception, login and logout routes). Credentials are hashed and checked in `engine.py`.
 - `jobs.py`: in-memory jobs and batches. `library_cache.py`: item snapshots, rescans in the background.
 - `templates/shell.html` + `static/ui/` is the whole front end. No build step.
 - `tests/`: unit tests (standard library `unittest`) for the file safety rules under "Behavior to keep".
@@ -27,12 +27,12 @@ HTML and CSS expert, comfortable enough in JS for design-system work, no hard to
 - Add a page: route in `main.js`, module in `pages/` exporting `title` and `mount(container, {query, navigate})` (may return cleanup).
 
 ## API conventions
-- With `AUTH_PASSWORD` set, everything but `/health`, `/login` and `/static/` needs a session, or on `/api` the `API_TOKEN` bearer (401 `unauthorized`).
+- With a password set (Settings, or `AUTH_PASSWORD`, which wins), everything but `/health`, `/login` and `/static/` needs a session, or on `/api` a bearer token (401 `unauthorized`); `auth_local_bypass` lets direct private-address visits in. The Dockerfile keeps Waitress from dropping forwarding headers, which that check needs.
 - Mutating requests need `Content-Type: application/json` (else 415). Errors: `{"error":{"code","message"}}`.
 - Long actions return 202 `{"job":{...}}`; poll `GET /api/jobs/<id>?after=<seq>`. One active job per item (409 `job_active`).
 - Items are addressed `/api/items/<connection_id>/<item_id>`. No library IDs; each connection is one synthetic library.
 - A request whose `Host` header is not an expected name gets 421 (`host_allowed` in `engine.py`, hooked in `app.py`; `/health` is exempt). Defaults cover `localhost`, IPs, single-label and `.local`/`.lan`/`.home.arpa` names; `ALLOWED_HOSTS` adds more. Do not trust `X-Forwarded-Host`.
-- Secrets (TMDB key, Discord webhook) are never returned, only `configured` flags. Settings PUT is partial; `clear_<key>: true` clears a secret. A blank Arr `api_key` keeps the saved one only while the URL points to the same server (scheme, host, port); otherwise it is a 400.
+- Secrets (TMDB key, Discord webhook) are never returned, only `configured` flags. Settings PUT is partial; `clear_<key>: true` clears a secret. `auth_password` is write-only; `POST /api/settings/api-token` returns a new token once. A blank Arr `api_key` keeps the saved one only while the URL points to the same server (scheme, host, port); otherwise it is a 400.
 
 ## Behavior to keep
 - Missing = no trailer file under any name. File actions only touch detected trailers, never media files.

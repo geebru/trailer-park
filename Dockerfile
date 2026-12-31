@@ -40,4 +40,6 @@ EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=10s --start-period=20s --retries=3 \
   CMD curl -fsS http://localhost:8080/health || exit 1
 
-CMD ["waitress-serve", "--host=0.0.0.0", "--port=8080", "--threads=4", "app:app"]
+# Forwarding headers are left in place so auth.py can tell a proxied visitor from a local one.
+# Nothing else reads them.
+CMD ["waitress-serve", "--host=0.0.0.0", "--port=8080", "--threads=4", "--no-clear-untrusted-proxy-headers", "app:app"]
