@@ -169,7 +169,11 @@ export function buildShell(root) {
         icon(n.icon, "icon nav__icon"), h("span", { class: "nav__text" }, n.label)))),
     jobsEl,
     servicesEl,
-    collapsedBadge);
+    collapsedBadge,
+    // A plain form: logging out is a full page load, and it needs no script of its own.
+    h("form", { class: "logout", method: "post", action: "/logout" },
+      h("button", { type: "submit", class: "nav__item nav__item--button", title: "Log out" },
+        icon("arrow-right", "icon nav__icon"), h("span", { class: "nav__text" }, "Log out"))));
 
   root.append(sidebar, scrim);
   setCollapsed(readCollapsed());

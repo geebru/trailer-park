@@ -21,12 +21,18 @@ Use `--tmdb-id 496243 --type movie` (or `--type tv`) instead of `--yt-id` to let
 
 ## API
 
-The interface is a client of a JSON API under `/api`, with no authentication. `GET /health` returns the status, version and yt-dlp version.
+The interface is a client of a JSON API under `/api`. `GET /health` returns the status, version and yt-dlp version.
+
+Once a [password is set](../README.md#login), `/api` answers `401` (`unauthorized`) without a login, unless the request comes from the [local network](security.md#local-network) and that is allowed. For scripts, generate a token under **Settings → Security** (or set `API_TOKEN` to a long random value) and send it as a header (`/health` needs neither):
+
+```bash
+curl -H "Authorization: Bearer $API_TOKEN" http://SERVER-IP:8080/api/overview
+```
 
 - Requests that change something need `Content-Type: application/json` (otherwise 415). Errors look like `{"error": {"code": "...", "message": "..."}}`.
 - Long actions (grab, replace, batches) return 202 with a job, which you poll with `GET /api/jobs/<id>?after=<seq>`. Only one job can be active per title (409 `job_active`).
 - Titles are addressed as `/api/items/<connection_id>/<item_id>`.
-- Secrets (the TMDB token, the Discord webhook) are never returned, only whether they are configured. An Arr connection keeps its saved API key when you leave it blank, but only while its URL points to the same server (scheme, host and port); a different server needs the key again (`400`).
+- Secrets (the TMDB token, the Discord webhook, the password) are never returned, only whether they are configured. An API token is returned once, when `POST /api/settings/api-token` makes it. An Arr connection keeps its saved API key when you leave it blank, but only while its URL points to the same server (scheme, host and port); a different server needs the key again (`400`).
 
 | Area | Endpoints |
 |---|---|

@@ -36,6 +36,7 @@ services:
       - ./api.py:/app/api.py:ro
       - ./library_cache.py:/app/library_cache.py:ro
       - ./jobs.py:/app/jobs.py:ro
+      - ./auth.py:/app/auth.py:ro
       - ./templates:/app/templates:ro
       - ./static:/app/static:ro
       # axe-core for dev/axe/scan.js, served from the app's own origin (the CSP blocks other origins).

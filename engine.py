@@ -12,11 +12,13 @@ import datetime as dt
 import fcntl
 import glob
 import hashlib
+import hmac
 import ipaddress
 import json
 import logging
 import os
 import re
+import secrets
 import shutil
 import subprocess
 import tempfile
@@ -27,6 +29,8 @@ import urllib.request
 import uuid
 from collections import deque
 from copy import deepcopy
+
+from werkzeug.security import check_password_hash, generate_password_hash
 
 
 
@@ -118,6 +122,10 @@ DEFAULT_SETTINGS = {
     "notify_failure": os.environ.get("NOTIFY_FAILURE", "on"),
     # Days of Activity history to keep; 0 = forever.
     "activity_retention_days": os.environ.get("ACTIVITY_RETENTION_DAYS", "90"),
+    # Login (auth.py). Only hashes are stored. Skip the login for visitors on the local network: on | off.
+    "auth_password_hash": "",
+    "auth_api_token_hash": "",
+    "auth_local_bypass": "off",
     # Output container for downloaded trailers: mkv | mp4.
     "container": os.environ.get("CONTAINER", "mkv"),
     "max_concurrent_downloads": os.environ.get(
@@ -490,6 +498,10 @@ def validate_settings_scalars(values):
     if not watch_interval.isdigit() or not 0 <= int(watch_interval) <= 1440:
         raise ValueError("Watch interval must be between 0 (off) and 1440 minutes.")
 
+    local_bypass = str(values.get("auth_local_bypass", cfg("auth_local_bypass"))).strip().lower()
+    if local_bypass not in ("off", "on"):
+        raise ValueError("Skip the login on the local network must be on or off.")
+
     trailer_folder, filename_template = validate_naming(
         values.get("trailer_folder", ""), values.get("filename_template", ""))
 
@@ -505,6 +517,7 @@ def validate_settings_scalars(values):
         "season_fallback": season_fallback,
         "youtube_search": youtube_search,
         "only_monitored": only_monitored,
+        "auth_local_bypass": local_bypass,
         "trailer_folder": trailer_folder,
         "filename_template": filename_template,
         "preferred_terms": str(values.get("preferred_terms", "")).strip(),
@@ -4032,9 +4045,69 @@ PUBLIC_SETTING_KEYS = (
     "media_root", "preferred_terms", "excluded_terms", "trailer_folder",
     "filename_template", "video_quality", "container", "max_concurrent_downloads",
     "watch_interval_minutes", "youtube_search", "season_fallback", "only_monitored",
-    "notify_success", "notify_failure", "activity_retention_days",
+    "notify_success", "notify_failure", "activity_retention_days", "auth_local_bypass",
 )
 SECRET_SETTING_KEYS = ("tmdb_api_key", "discord_webhook_url")
+
+
+# ── Login credentials (who may get in is decided in auth.py) ─────────────
+# AUTH_PASSWORD and API_TOKEN come from the environment. AUTH_PASSWORD overrides the password saved in
+# Settings, so a forgotten one can be replaced. API_TOKEN works beside the saved token.
+
+MIN_PASSWORD_LENGTH = 8
+
+
+def login_credential():
+    """What a login is checked against: ("env", password), ("saved", hash) or None when login is off."""
+    if os.environ.get("AUTH_PASSWORD"):
+        return ("env", os.environ["AUTH_PASSWORD"])
+    saved = cfg("auth_password_hash")
+    return ("saved", saved) if saved else None
+
+
+def same_secret(given, expected):
+    return hmac.compare_digest(given.encode("utf-8"), expected.encode("utf-8"))
+
+
+def password_matches(given):
+    kind, value = login_credential() or ("", "")
+    if kind == "env":
+        return same_secret(given, value)
+    return kind == "saved" and check_password_hash(value, given)
+
+
+def _token_hash(token):
+    # A random 32-byte token cannot be guessed from its hash, so no slow password hash is needed.
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def api_token_matches(given):
+    if not given:
+        return False
+    from_env = os.environ.get("API_TOKEN", "")
+    if from_env and same_secret(given, from_env):
+        return True
+    saved = cfg("auth_api_token_hash")
+    return bool(saved) and same_secret(_token_hash(given), saved)
+
+
+def new_api_token():
+    """Make, save and return a token. Only its hash is kept, so this is the one time it can be shown."""
+    if not login_credential():
+        raise ValueError("Set a password first. Without one the API is open and needs no token.")
+    token = secrets.token_urlsafe(32)
+    save_settings({"auth_api_token_hash": _token_hash(token)})
+    return token
+
+
+def auth_state():
+    return {
+        "password": bool(login_credential()),
+        "password_from_env": bool(os.environ.get("AUTH_PASSWORD")),
+        "api_token": bool(cfg("auth_api_token_hash")),
+        "api_token_from_env": bool(os.environ.get("API_TOKEN")),
+        "min_password_length": MIN_PASSWORD_LENGTH,
+    }
 
 
 def public_settings():
@@ -4042,6 +4115,7 @@ def public_settings():
     return {
         "settings": {key: cfg(key) for key in PUBLIC_SETTING_KEYS},
         "configured": configured_state(),
+        "auth": auth_state(),
         "connections": [connection_public(c, load_watch_state()) for c in get_connections()],
         "app_version": APP_VERSION,
     }
@@ -4051,7 +4125,8 @@ def apply_settings_update(body):
     """Partial update (SPEC 6.1). Omitted keys stay as they are. Secrets: empty or omitted
     keeps the stored value, `clear_<key>: true` clears it. Raises ValueError."""
     allowed = set(PUBLIC_SETTING_KEYS) | set(SECRET_SETTING_KEYS) | {
-        "connections", *(f"clear_{k}" for k in SECRET_SETTING_KEYS)}
+        "connections", *(f"clear_{k}" for k in SECRET_SETTING_KEYS),
+        "auth_password", "clear_auth_password", "clear_auth_api_token"}
     unknown = sorted(set(body) - allowed)
     if unknown:
         raise ValueError(f"Unknown setting: {', '.join(unknown)}.")
@@ -4071,6 +4146,19 @@ def apply_settings_update(body):
 
     if "connections" in body:
         update["arr_connections"] = validate_connections(body["connections"])
+
+    password = str(body.get("auth_password", "") or "")
+    if (password or body.get("clear_auth_password") is True) and os.environ.get("AUTH_PASSWORD"):
+        raise ValueError("The password is set by the AUTH_PASSWORD environment variable. Change it there.")
+    if body.get("clear_auth_password") is True:
+        # Login off. The token goes too, so it cannot come back to life with a later password.
+        update.update(auth_password_hash="", auth_api_token_hash="", auth_local_bypass="off")
+    elif password:
+        if len(password) < MIN_PASSWORD_LENGTH:
+            raise ValueError(f"The password needs at least {MIN_PASSWORD_LENGTH} characters.")
+        update["auth_password_hash"] = generate_password_hash(password)
+    if body.get("clear_auth_api_token") is True:
+        update["auth_api_token_hash"] = ""
 
     save_settings(update)
     return public_settings()

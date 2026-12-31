@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en" data-theme="moss">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Log in · Trailer Park</title>
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='ui/favicon.svg') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='ui/css/tokens.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='ui/css/base.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='ui/css/components.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='ui/css/pages.css') }}">
+</head>
+<body>
+  <main class="login">
+    <form class="card login__card" method="post" action="{{ url_for('login') }}">
+      <h1 class="login__title">
+        <img src="{{ url_for('static', filename='ui/favicon.svg') }}" alt="" width="32" height="32">
+        Trailer Park
+      </h1>
+      {% if error %}<p class="tone-danger" id="login-error" role="alert">{{ error }}</p>{% endif %}
+      <input type="hidden" name="next" value="{{ next }}">
+      <div class="field">
+        <label class="label" for="password">Password</label>
+        <input class="input input--full" id="password" name="password" type="password" autocomplete="current-password"
+               required autofocus{% if error %} aria-describedby="login-error"{% endif %}>
+      </div>
+      <button class="btn btn--primary" type="submit">Log in</button>
+    </form>
+  </main>
+</body>
+</html>

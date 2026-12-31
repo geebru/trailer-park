@@ -845,3 +845,23 @@
 .settings__foot[hidden] {
   display: none;
 }
+/* Login (templates/login.html, shown without the shell) */
+.login {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  padding: var(--space-4);
+}
+
+.login__card {
+  width: min(100%, 22rem);
+  gap: var(--space-4);
+}
+
+.login__title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  font-size: var(--text-lg);
+  color: var(--text-strong);
+}

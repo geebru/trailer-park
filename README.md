@@ -67,7 +67,23 @@ The image is published for `linux/amd64` and `linux/arm64`. Tags are `X.Y.Z`, `X
 `/health` always answers, so Docker health checks work with any name.
 
 > [!WARNING]
-> Trailer Park has **no login**. Anyone who can reach its port can change settings and delete the trailers it manages. Keep it on a trusted network, or behind a VPN or an authenticating reverse proxy. See [Security](docs/security.md).
+> Login is **off by default**: until you set a password, anyone who can reach the port can change settings and delete the trailers it manages. See [Login](#login).
+
+## Login
+
+Under **Settings → Security**, set **Require login** to **Yes**, enter a password, and Trailer Park asks for it before showing anything or answering the API. It takes effect at once, and the browser you set it in stays logged in. A login lasts 30 days from the last visit. Setting **Require login** back to **No** removes the password and the API token.
+
+- **Yes, except from the local network** lets devices at home straight in, as Radarr and Sonarr can. Read [what counts as local](docs/security.md#local-network) before using it behind a proxy.
+- **Scripts and plugins** send an **API token** instead of the password. Generate it on the same page and copy it then, because it is only shown once. It opens the [API](docs/cli-and-api.md#api), not the interface.
+- **Forgot the password?** Set the `AUTH_PASSWORD` environment variable and restart. It overrides the saved password while it is set. To choose a new saved one, stop the container, set `auth_password_hash` to `""` in `/config/settings.json`, remove the variable, start it, and set it again in Settings.
+- **Prefer to keep it in Compose?** `AUTH_PASSWORD` (and `API_TOKEN`) work on their own, without saving anything in Settings:
+
+```yaml
+    environment:
+      AUTH_PASSWORD: "choose a long one"
+```
+
+The app speaks plain HTTP. Away from home, reach it through a VPN or a reverse proxy with HTTPS, and not straight from the internet.
 
 ## First run
 

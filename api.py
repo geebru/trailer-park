@@ -8,7 +8,7 @@ import datetime as dt
 import os
 import threading
 
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, current_app, jsonify, request
 
 import engine as E
 import jobs
@@ -587,9 +587,22 @@ def put_settings():
     if data is None:
         return error("bad_content_type", "Send a JSON body.", 415)
     try:
-        return jsonify(E.apply_settings_update(data))
+        result = E.apply_settings_update(data)
     except ValueError as e:
         return error("invalid_settings", str(e), 400)
+    if data.get("auth_password"):
+        current_app.extensions["sign_in"]()     # whoever just set the password stays in
+    return jsonify(result)
+
+
+@bp.post("/settings/api-token")
+def create_api_token():
+    if _json_body() is None:
+        return error("bad_content_type", "Send a JSON body.", 415)
+    try:
+        return jsonify({"token": E.new_api_token()})
+    except ValueError as e:
+        return error("password_required", str(e), 409)
 
 
 @bp.post("/settings/test/<service>")

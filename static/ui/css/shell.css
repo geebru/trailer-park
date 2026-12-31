@@ -195,6 +195,18 @@ body[data-sidebar="collapsed"] .sidebar__toggle-icon {
   transition: background-color var(--ease), color var(--ease), border-color var(--ease);
 }
 
+.nav__item--button {
+  width: 100%;
+  border: 1px solid transparent;
+  background: none;
+  text-align: start;
+}
+
+:root:not([data-auth="on"]) .logout { display: none; }
+.logout {
+  margin-top: var(--space-2);
+}
+
 .nav__item:hover {
   background: var(--surface);
   color: var(--ink-100);

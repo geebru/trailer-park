@@ -8,6 +8,7 @@
 !api.py
 !library_cache.py
 !jobs.py
+!auth.py
 !templates
 !static
 static/ui/axe
