@@ -119,7 +119,44 @@ fetch_and_score() {
     sort -t'|' -k1 -rn /tmp/tp_scored
 }
  
+refuse() { log "ERROR: $*"; return 1; }
+
+# Says whether a trailer may be written to "$1.$2". Nothing that could be media is ever written over.
+safe_target() {
+    _folder=$(printf '%s' "$TRAILER_FOLDER" | tr '[:upper:]' '[:lower:]' | sed 's|/*$||')
+    case "/$_folder/" in */../*|*/./*) refuse "TRAILER_FOLDER must not contain '.' or '..'."; return 1;; esac
+    if [ -n "$_folder" ]; then
+        if printf '%s' "${_folder##*/}" | grep -Eqx '(season|series)[ ._-]*[0-9]+|specials|extras|featurettes|behind the scenes|deleted scenes|interviews|scenes|samples|shorts|clips|other'; then
+            refuse "TRAILER_FOLDER '$TRAILER_FOLDER' holds episodes or extras. Use a folder such as trailers."; return 1
+        fi
+    elif ! printf '%s' "${1##*/}" | grep -Eiq '(^|[ ._-])trailer[0-9]*$'; then
+        refuse "With TRAILER_FOLDER empty, FILENAME_TEMPLATE must end in 'trailer', so the movie can't be replaced."; return 1
+    fi
+    if [ -e "$1.$2" ] || [ -L "$1.$2" ]; then
+        if [ -L "$1.$2" ] || [ ! -f "$1.$2" ] || [ "$(stat -c %s "$1.$2")" -gt 2147483648 ]; then
+            refuse "$1.$2 is not a trailer, so it was left alone."; return 1
+        fi
+    fi
+}
+
+# After a successful download to "$1": removes other videos in the trailer folder whose name ends in "trailer".
+# Does nothing when trailers are saved directly in the media folder.
+remove_old_trailers() {
+    [ -n "$(printf '%s' "$TRAILER_FOLDER" | sed 's|/*$||')" ] || return 0
+    for _old in "$(dirname "$1")"/*; do
+        [ -f "$_old" ] && [ ! -L "$_old" ] || continue
+        [ "$_old" -ef "$1" ] && continue
+        _base="${_old##*/}"
+        printf '%s' "${_base##*.}" | grep -Eiqx 'mkv|mp4|m4v|avi|mov|webm' || continue
+        printf '%s' "${_base%.*}" | grep -Eiq '(^|[ ._-])trailer[0-9]*$' || continue
+        printf '%s' "${_base%.*}" | grep -Eiq '(^|[ ._-])s[0-9]{1,2}[ ._-]?e[0-9]{1,3}' && continue
+        [ "$(stat -c %s "$_old")" -le 2147483648 ] || continue
+        rm -f "$_old" && log "Removed old trailer: $_old"
+    done
+}
+
 download() {
+    safe_target "$2" mkv || return 1
     if [ "${DRY_RUN:-0}" = "1" ]; then
         log "DRY RUN — would download: https://www.youtube.com/watch?v=$1"
         log "DRY RUN — would save to:  $2.mkv"
@@ -127,13 +164,28 @@ download() {
     fi
     _dir=$(dirname "$2")
     mkdir -p "$_dir"
-    find "$_dir" -maxdepth 1 -name "*.mkv" -delete 2>/dev/null || true
-    yt-dlp \
+    # Downloaded under a temporary name: an existing trailer is replaced only once this one is complete.
+    _new="$2.trailer-park-new-$$"
+    if ! yt-dlp \
         -f "bestvideo[height<=${VIDEO_QUALITY}][ext=mp4]+bestaudio[ext=m4a]/bestvideo[height<=${VIDEO_QUALITY}]+bestaudio/best" \
         --merge-output-format mkv \
         --no-playlist \
-        -o "$2.%(ext)s" \
+        -o "$_new.%(ext)s" \
         "https://www.youtube.com/watch?v=$1"
+    then
+        rm -f "$_new".*
+        return 1
+    fi
+    for _file in "$_new".*; do
+        [ -f "$_file" ] || continue
+        _ext="${_file##*.}"
+        if safe_target "$2" "$_ext" && mv -f "$_file" "$2.$_ext"; then
+            remove_old_trailers "$2.$_ext"
+            return 0
+        fi
+    done
+    rm -f "$_new".*
+    refuse "No trailer was saved."
 }
  
 out_path() {

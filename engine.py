@@ -426,6 +426,30 @@ def validate_media_root(media_root):
 CONTAINERS = ("mkv", "mp4")
 
 
+# ── What may be treated as a trailer ──────────────────────────────────────
+# Anything treated as a trailer can be written over, renamed or deleted, so these err on the side of
+# leaving a file alone.
+
+ROOT_TRAILER_STEM = re.compile(r"(?:^|[\s._-])trailer\d*$", re.IGNORECASE)
+ROOT_TRAILER_MAX_BYTES = 2 * 1024 ** 3  # never mistake a main movie for a trailer
+EPISODE_STEM = re.compile(r"(?:^|[\s._-])s\d{1,2}[\s._-]?e\d{1,3}", re.IGNORECASE)
+# Folders that hold episodes or other videos the user keeps. Never a trailer folder.
+MEDIA_FOLDER_NAME = re.compile(
+    r"(?:season|series)[\s._-]*\d+|specials|extras|featurettes|behind the scenes|deleted scenes|"
+    r"interviews|scenes|samples|shorts|clips|other", re.IGNORECASE)
+
+
+def is_root_trailer_stem(stem):
+    """For a file directly in a media folder: only its name says it is a trailer."""
+    return bool(ROOT_TRAILER_STEM.search(stem)) and not EPISODE_STEM.search(stem)
+
+
+def is_media_folder(path):
+    """True if the last part of a folder path is a name from MEDIA_FOLDER_NAME."""
+    name = str(path).replace("\\", "/").rstrip("/").split("/")[-1].strip()
+    return bool(MEDIA_FOLDER_NAME.fullmatch(name))
+
+
 def validate_naming(trailer_folder, filename_template):
     """Validate the trailer folder + filename template. Returns the cleaned pair."""
     trailer_folder = str(trailer_folder or "").strip()
@@ -448,8 +472,35 @@ def validate_naming(trailer_folder, filename_template):
         raise ValueError("Filename template cannot contain '..'.")
     if "{title}" not in filename_template:
         raise ValueError("Filename template must contain {title}.")
+    if trailer_folder and is_media_folder(trailer_folder):
+        raise ValueError(
+            f"Trailer folder can't be '{trailer_folder}': the episodes or extras in a folder like "
+            "that would be treated as trailers. Use a folder such as trailers.")
+    example = filename_template.replace("{title}", "Film").replace("{year}", "2000")
+    if not trailer_folder and not is_root_trailer_stem(example):
+        raise ValueError(
+            "With no trailer folder, the file name must end in 'trailer', such as "
+            "{title} ({year}).trailer, so a download can't replace the movie itself.")
 
     return trailer_folder, filename_template
+
+
+def check_naming():
+    """Raise ValueError if the naming in use is unsafe. It may predate the rules, or come from the
+    environment, which is not validated."""
+    validate_naming(cfg("trailer_folder"), cfg("filename_template"))
+
+
+def overwrite_refusal(path):
+    """Why a download must not be written to `path`, or "" if it may."""
+    try:
+        check_naming()
+    except ValueError as e:
+        return f"{e} Change it under Settings → Naming."
+    if os.path.lexists(path) and (os.path.islink(path) or not os.path.isfile(path)
+                                  or os.path.getsize(path) > ROOT_TRAILER_MAX_BYTES):
+        return f"Something that isn't a trailer is already at {path}, so it was left alone."
+    return ""
 
 
 def validate_settings_scalars(values):
@@ -1540,8 +1591,6 @@ def trailer_path_for_item(item):
 
 TRAILER_VIDEO_EXTS = (".mkv", ".mp4", ".m4v", ".avi", ".mov", ".webm")
 TRAILER_DIR_NAMES = {"trailers", "trailer"}
-ROOT_TRAILER_STEM = re.compile(r"(?:^|[\s._-])trailer\d*$", re.IGNORECASE)
-ROOT_TRAILER_MAX_BYTES = 2 * 1024 ** 3  # never mistake a main movie for a trailer
 
 
 def is_video_file(name):
@@ -1557,6 +1606,8 @@ def trailer_dirs(folder):
     """Trailer subfolders inside a media folder (case-insensitive)."""
     wanted = set(TRAILER_DIR_NAMES)
     configured = str(cfg("trailer_folder") or "").strip().strip("/")
+    if is_media_folder(configured):
+        configured = ""
     if configured and "/" not in configured:
         wanted.add(configured.lower())
     found = []
@@ -1592,7 +1643,7 @@ def find_trailer_files(folder):
                 if not entry.is_file(follow_symlinks=False) or not is_video_file(entry.name):
                     continue
                 stem = os.path.splitext(entry.name)[0]
-                if not ROOT_TRAILER_STEM.search(stem):
+                if not is_root_trailer_stem(stem):
                     continue
                 try:
                     if entry.stat().st_size > ROOT_TRAILER_MAX_BYTES:
@@ -2137,11 +2188,15 @@ def download_once(yt_id, out_path_noext):
 def download_with(yt_id, out_path_noext, cookie_args):
     """Download atomically. Existing trailer stays in place until success."""
 
+    ext = trailer_ext()
+    target_path = f"{out_path_noext}.{ext}"
+    refusal = overwrite_refusal(target_path)
+    if refusal:
+        return {"ok": False, "duration": 0, "error": refusal}
+
     directory = os.path.dirname(out_path_noext)
     os.makedirs(directory, exist_ok=True)
 
-    ext = trailer_ext()
-    target_path = f"{out_path_noext}.{ext}"
     unique = f"{os.getpid()}-{threading.get_ident()}-{uuid.uuid4().hex[:6]}"
     temp_base = f"{out_path_noext}.trailer-park-new-{unique}"
     cleanup_temp_files(temp_base)
@@ -2259,6 +2314,10 @@ def download_with(yt_id, out_path_noext, cookie_args):
     # files from the directory (important if TRAILER_FOLDER is blank or the
     # user keeps other extras beside the trailer). os.replace() is atomic on
     # the same filesystem, so the previous trailer remains until this point.
+    refusal = overwrite_refusal(target_path)     # again: the download took a while
+    if refusal:
+        cleanup_temp_files(temp_base)
+        return {"ok": False, "duration": duration, "error": refusal}
     os.replace(new_file, target_path)
     cleanup_temp_files(temp_base)
 
@@ -2512,6 +2571,7 @@ def rename_trailer_to_naming(folder, title, year, path):
     """Move one trailer to the configured name, keeping its extension.
 
     Returns the new path. Never overwrites an existing file."""
+    check_naming()
     source = detected_file(folder, path)
     ext = os.path.splitext(source)[1].lower() or ".mkv"
     target = f"{target_stem_for(folder, title, year)}{ext}"
@@ -2639,6 +2699,7 @@ def rename_all(snaps, scope, dry_run=False):
             entry["to"] = os.path.relpath(target, folder)
             if os.path.exists(target):
                 raise ValueError(f"A file already exists at {entry['to']}.")
+            check_naming()
             if not dry_run:
                 rename_trailer_to_naming(folder, snap["title"], snap["year"], source)
                 renamed.append(entry)
