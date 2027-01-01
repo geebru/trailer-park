@@ -42,4 +42,4 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=20s --retries=3 \
 
 # Forwarding headers are left in place so auth.py can tell a proxied visitor from a local one.
 # Nothing else reads them.
-CMD ["waitress-serve", "--host=0.0.0.0", "--port=8080", "--threads=4", "--no-clear-untrusted-proxy-headers", "app:app"]
+CMD ["waitress-serve", "--host=0.0.0.0", "--port=8080", "--threads=4", "--no-clear-untrusted-proxy-headers", "--max-request-body-size=2097152", "app:app"]

@@ -25,12 +25,14 @@ class AuthCase(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
+        media = tempfile.TemporaryDirectory()  # may not be the config folder
+        self.addCleanup(media.cleanup)
         auth._failures.clear()
         for patcher in (
                 mock.patch.object(engine, "CONFIG_DIR", directory.name),
                 mock.patch.object(engine, "SETTINGS_FILE", os.path.join(directory.name, "settings.json")),
                 mock.patch.dict(engine.SETTINGS, {"auth_password_hash": "", "auth_api_token_hash": "",
-                                                  "auth_local_bypass": "off", "media_root": directory.name}),
+                                                  "auth_local_bypass": "off", "media_root": media.name}),
                 mock.patch.dict(os.environ, {"AUTH_PASSWORD": "", "API_TOKEN": ""})):
             patcher.start()
             self.addCleanup(patcher.stop)

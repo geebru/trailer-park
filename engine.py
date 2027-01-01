@@ -409,6 +409,13 @@ def validate_media_root(media_root):
         raise ValueError("Media root must be an absolute container path.")
 
     media_root = os.path.normpath(media_root)
+    real = os.path.realpath(media_root)
+    own = [os.path.realpath(p) for p in (CONFIG_DIR, os.path.dirname(os.path.abspath(__file__)))]
+    if os.path.dirname(real) == real or any(real == p or real.startswith(p + os.sep) for p in own):
+        raise ValueError(
+            f"The media folder cannot be {media_root}. Choose the folder your libraries are in, "
+            "not the filesystem root or a Trailer Park folder."
+        )
 
     if not os.path.isdir(media_root):
         raise ValueError(
@@ -1061,9 +1068,26 @@ def ignored_list():
 
 # ── HTTP helpers ──────────────────────────────────────────────────────────
 
+class _SameServerRedirect(urllib.request.HTTPRedirectHandler):
+    """urllib repeats the request headers, API key included, wherever a redirect points. Only follow one
+    that stays on the same server, or moves the same host from http to https."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        old, new = url_origin(req.full_url), url_origin(newurl)
+        upgrade = old and new and (old[0], new[0], old[1]) == ("http", "https", new[1])
+        if not new or (old != new and not upgrade):
+            target = f"{new[0]}://{new[1]}:{new[2]}" if new else "an unreadable address"
+            raise RuntimeError(f"{old[1]} redirected to {target}, so nothing was sent there. "
+                               "If that is the right server, use its address as the URL.")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+_api_opener = urllib.request.build_opener(_SameServerRedirect)
+
+
 def json_get(url, headers=None, timeout=20):
     req = urllib.request.Request(url, headers=headers or {})
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
+    with _api_opener.open(req, timeout=timeout) as resp:
         return json.load(resp)
 
 

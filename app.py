@@ -13,6 +13,9 @@ from api import bp as api_bp
 
 app = Flask(__name__)
 app.register_blueprint(api_bp)
+# The largest real request is a big batch selection. The Dockerfile gives Waitress the same limit,
+# because Waitress reads the whole body before the app sees it.
+app.config["MAX_CONTENT_LENGTH"] = 2 * 1024 * 1024
 
 
 # ── Security headers ──────────────────────────────────────────────────────
@@ -56,6 +59,14 @@ def ui_shell():
 def old_addresses(library_id=None, rest=""):
     """Bookmarks from before the new UI."""
     return redirect("/trailers" if library_id else f"/{rest}", code=301)
+
+
+@app.errorhandler(413)
+def too_large(_error):
+    message = "The request is too large."
+    if request.path.startswith("/api/"):
+        return jsonify({"error": {"code": "too_large", "message": message}}), 413
+    return message, 413, {"Content-Type": "text/plain; charset=utf-8"}
 
 
 @app.errorhandler(404)
