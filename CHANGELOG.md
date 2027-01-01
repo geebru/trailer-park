@@ -1,5 +1,24 @@
 # Trailer Park — Changelog
 
+## [1.0.0](https://github.com/geebru/trailer-park/compare/v0.13.0...v1.0.0) (2027-01-01)
+
+
+### ⚠ BREAKING CHANGES
+
+* **api:** the filesystem root and Trailer Park's own folders are no longer accepted as the media folder. If yours is one of them, set Media folder to the folder your libraries are in.
+
+### 🐛 Bug fixes
+
+* **api:** harden redirects, the media folder and request size ([#130](https://github.com/geebru/trailer-park/issues/130)) ([59f1f7a](https://github.com/geebru/trailer-park/commit/59f1f7a01810f0e6e91b254423e2d7951cd51b8d)), refs [#122](https://github.com/geebru/trailer-park/issues/122) [#123](https://github.com/geebru/trailer-park/issues/123) [#124](https://github.com/geebru/trailer-park/issues/124) [#125](https://github.com/geebru/trailer-park/issues/125)
+* **settings:** ask to save between sections, show tokens in a dialog ([#129](https://github.com/geebru/trailer-park/issues/129)) ([2cccc1b](https://github.com/geebru/trailer-park/commit/2cccc1b4c30e361c724d51f95050692aa2b1d8f5))
+* **settings:** ask to save on section switch, show new tokens in a dialog ([2cccc1b](https://github.com/geebru/trailer-park/commit/2cccc1b4c30e361c724d51f95050692aa2b1d8f5)), refs [#127](https://github.com/geebru/trailer-park/issues/127) [#128](https://github.com/geebru/trailer-park/issues/128)
+
+
+### 📝 Documentation
+
+* bring documentation and screenshots up to date for 1.0 ([#132](https://github.com/geebru/trailer-park/issues/132)) ([576f91a](https://github.com/geebru/trailer-park/commit/576f91ab25502997ddca3e4c3318c2845a7baffe)), refs [#118](https://github.com/geebru/trailer-park/issues/118)
+* state what stays compatible across 1.x ([#133](https://github.com/geebru/trailer-park/issues/133)) ([d32ede7](https://github.com/geebru/trailer-park/commit/d32ede72c38b6dc28fea2bd6f61489e354d75136)), refs [#106](https://github.com/geebru/trailer-park/issues/106)
+
 ## [0.13.0](https://github.com/geebru/trailer-park/compare/v0.12.0...v0.13.0) (2027-01-01)
 
 
