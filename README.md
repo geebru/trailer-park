@@ -26,6 +26,8 @@ Current release: **v0.13.0** <!-- x-release-please-version -->
 - **Finds what is missing.** A title has a trailer whatever the file is called and wherever it sits, so existing trailers are never grabbed twice.
 - **Grabs trailers your way.** One title, a hand-picked selection, every missing title at once, or automatically when new titles arrive. TMDB picks the trailer, scored by keywords you can change ([how](docs/trailer-selection.md)). Or give it a YouTube link.
 - **Manages trailer files.** Replace, rename, keep one or delete. It only touches files it recognizes as trailers, never the media itself, and an old trailer is removed only after its replacement downloaded.
+- **Optional login** with an API token for scripts and plugins ([Login](#login)).
+- **Path mapping**, for when Radarr or Sonarr sees your media at a different path.
 - **Stays visible.** Live download logs, a persistent activity log and optional Discord notifications.
 - **Keeps yt-dlp current** from inside the app.
 

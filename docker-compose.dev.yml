@@ -12,7 +12,7 @@
 # See dev/README.md for the full walkthrough.
 
 x-mock: &mock
-  image: python:3.12-alpine
+  image: python:3.15-alpine
   volumes:
     - ./dev:/devtools:ro
     - ./dev/media:/data/media:ro
@@ -61,7 +61,7 @@ services:
   # One-shot tool, not started by `up`.
   make-media:
     profiles: ["tools"]
-    image: python:3.12-alpine
+    image: python:3.15-alpine
     volumes:
       - ./dev:/devtools:ro
       - ./dev/media:/data/media

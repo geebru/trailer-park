@@ -20,7 +20,7 @@ It cannot tell visitors apart if something in front of the app replaces their ad
 
 **Host names.** A request is refused unless it reaches the app by an expected name (`ALLOWED_HOSTS`, see [Install](../README.md#install)). That stops a web page on another site from pointing its own domain at your server and driving the API through your browser (DNS rebinding). It works with or without the login.
 
-**The config directory is sensitive.** `/config/settings.json` holds your TMDB token, the Discord webhook URL and the Radarr and Sonarr API keys in plain text, readable only by its owner, as the Arrs do with theirs. The app never returns or logs them, but a copy of the directory exposes every key. Keep backups private and never post it in an issue.
+**The config directory is sensitive.** `/config/settings.json` holds your TMDB token, the Discord webhook URL and the Radarr and Sonarr API keys in plain text, readable only by its owner, as the Arrs do with theirs. The app never returns or logs them, but a copy of the directory exposes every key. Keep backups private and never post it in an issue. A key is sent only to the server it was saved for: a redirect to another server is refused.
 
 **Run it unprivileged.** The container runs as root unless you set `user:`. yt-dlp and ffmpeg handle data from the internet, so a flaw in either would get the whole container. Set `user:` to an ID that can write `/config` and your media folders (see [Install](../README.md#install)). The image works the same either way.
 

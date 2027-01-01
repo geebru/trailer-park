@@ -33,9 +33,10 @@ The `/config` volume holds the app's state. Do not commit it to a public reposit
 | `trailers.json` | Metadata for trailers Trailer Park downloaded |
 | `watch-state.json` | What the watcher has already seen |
 | `ignored.json` | Titles you ignored, so they are not counted as missing |
+| `session.key` | Signs login cookies; deleting it logs everyone out |
 | `ytdlp-status.json` | The last yt-dlp update check |
 | `bin/yt-dlp` | The updated yt-dlp copy, only after an in-app update |
 | `cookies.txt` | Optional YouTube cookies for yt-dlp (you add it; see [yt-dlp](trailer-selection.md#yt-dlp)) |
 | `download-slots/` | Lock files for the concurrent download limit |
 
-Every setting also has an environment variable that gives it its initial value: the setting's name in capitals, such as `TMDB_API_KEY`, `MEDIA_ROOT`, `VIDEO_QUALITY`, `WATCH_INTERVAL_MINUTES`, `SEASON_FALLBACK`, `YOUTUBE_SEARCH` or `ONLY_MONITORED`. Once settings have been saved they live in `settings.json` and that file wins, so use the interface after the first save.
+Every setting also has an environment variable that gives it its initial value: the setting's name in capitals, such as `TMDB_API_KEY`, `MEDIA_ROOT`, `VIDEO_QUALITY`, `WATCH_INTERVAL_MINUTES`, `SEASON_FALLBACK`, `YOUTUBE_SEARCH` or `ONLY_MONITORED`. Once settings have been saved they live in `settings.json` and that file wins, so use the interface after the first save. Three variables are not settings and always apply: `AUTH_PASSWORD` and `API_TOKEN` (see [Login](../README.md#login)) and `ALLOWED_HOSTS` (see [Install](../README.md#install)).
