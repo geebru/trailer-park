@@ -11,7 +11,7 @@ HTML and CSS expert, comfortable enough in JS for design-system work, no hard to
 - `auth.py`: the optional login (who gets in, sessions, local network exception, login and logout routes). Credentials are hashed and checked in `engine.py`.
 - `jobs.py`: in-memory jobs and batches. `library_cache.py`: item snapshots, rescans in the background.
 - `templates/shell.html` + `static/ui/` is the whole front end. No build step.
-- `tests/`: unit tests (standard library `unittest`) for the file safety rules under "Behavior to keep".
+- `tests/`: unit tests (standard library `unittest`): the file safety rules under "Behavior to keep", login, download retries, path mapping and hardening.
 - `dev/`: mock Arrs, fake media, `docker-compose.dev.yml` (bind-mounts source; restart the container to pick up edits).
 - `Dockerfile` copies files one by one and `.dockerignore` is an allowlist: a new module or folder the app needs must be added to both, or the image will not have it. Flask and Waitress are pinned in `requirements.txt`; yt-dlp is deliberately not. The image runs as root by default and must also work when compose sets `user:` (`XDG_CACHE_HOME=/tmp/.cache` keeps yt-dlp's and deno's caches writable for any user). Never write outside `/config`, the media folders and `/tmp`.
 

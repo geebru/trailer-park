@@ -52,12 +52,12 @@ Grabs need internet (TMDB, YouTube) and write only into `dev/media/`.
 
 ## Daily loop
 
-`app.py`, `engine.py` and `templates/` are mounted into the container, so there is no rebuild:
+The Python files, `templates/` and `static/` are mounted into the container, so there is no rebuild:
 
 ```powershell
 # after editing Python:
 docker compose -f docker-compose.dev.yml restart trailer-park
-# templates and static files: refresh the browser after the restart.
+# templates and static files: just refresh the browser.
 
 docker compose -f docker-compose.dev.yml logs -f trailer-park     # app log
 ```

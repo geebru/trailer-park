@@ -29,7 +29,7 @@ Once a [password is set](../README.md#login), `/api` answers `401` (`unauthorize
 curl -H "Authorization: Bearer $API_TOKEN" http://SERVER-IP:8080/api/overview
 ```
 
-- Requests that change something need `Content-Type: application/json` (otherwise 415). Errors look like `{"error": {"code": "...", "message": "..."}}`.
+- Requests that change something need `Content-Type: application/json` (otherwise 415), and a body may be at most 2 MiB (413). Errors look like `{"error": {"code": "...", "message": "..."}}`.
 - Long actions (grab, replace, batches) return 202 with a job, which you poll with `GET /api/jobs/<id>?after=<seq>`. Only one job can be active per title (409 `job_active`).
 - Titles are addressed as `/api/items/<connection_id>/<item_id>`.
 - Secrets (the TMDB token, the Discord webhook, the password) are never returned, only whether they are configured. An API token is returned once, when `POST /api/settings/api-token` makes it. An Arr connection keeps its saved API key when you leave it blank, but only while its URL points to the same server (scheme, host and port); a different server needs the key again (`400`).
@@ -40,7 +40,8 @@ curl -H "Authorization: Bearer $API_TOKEN" http://SERVER-IP:8080/api/overview
 | Grab, replace, manual | `POST /api/items/<connection>/<id>/grab` (send `{"replace": true}` to replace), `POST .../force` (a specific YouTube link or ID) |
 | Files | `POST /api/items/<connection>/<id>/files/rename`, `.../keep`, `.../delete`, `POST /api/items/rename-all` |
 | Jobs and batches | `GET /api/jobs`, `GET /api/jobs/<id>`, `POST /api/jobs/<id>/cancel`, `POST /api/batches` (a scope, or `{"items": [{"connection", "id", "replace"?}]}` for a selection: missing titles are grabbed, titles with a trailer only when `replace` is true), `GET /api/batches/current`, `POST /api/batches/current/cancel` |
+| Ignored titles | `POST /api/items/<connection>/<id>/ignore` (`{"ignored": true}` or `false`), `GET /api/ignored` |
 | Sync | `POST /api/watcher/run` |
 | Overview and activity | `GET /api/overview`, `GET /api/activity`, `POST /api/activity/clear` |
-| Settings | `GET` and `PUT /api/settings`, `POST /api/settings/test/<service>`, `POST /api/settings/naming-preview`, `POST /api/connections/test` |
+| Settings | `GET` and `PUT /api/settings`, `POST /api/settings/api-token`, `POST /api/settings/test/<service>`, `POST /api/settings/naming-preview`, `POST /api/connections/test` |
 | yt-dlp | `GET /api/yt-dlp`, `POST /api/yt-dlp/check`, `POST /api/yt-dlp/update` |
