@@ -28,6 +28,7 @@ HTML and CSS expert, comfortable enough in JS for design-system work, no hard to
 
 ## API conventions
 - With a password set (Settings, or `AUTH_PASSWORD`, which wins), everything but `/health`, `/login` and `/static/` needs a session, or on `/api` a bearer token (401 `unauthorized`); `auth_local_bypass` lets direct private-address visits in. The Dockerfile keeps Waitress from dropping forwarding headers, which that check needs.
+- Request bodies are limited to 2 MiB (`app.py`, and Waitress in the Dockerfile). Requests that carry a key follow redirects only on the same server (`json_get`).
 - Mutating requests need `Content-Type: application/json` (else 415). Errors: `{"error":{"code","message"}}`.
 - Long actions return 202 `{"job":{...}}`; poll `GET /api/jobs/<id>?after=<seq>`. One active job per item (409 `job_active`).
 - Items are addressed `/api/items/<connection_id>/<item_id>`. No library IDs; each connection is one synthetic library.
