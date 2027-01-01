@@ -11,6 +11,16 @@ Keep the same `/config` volume across upgrades. Before a major upgrade, back up 
 
 To build from source instead, clone the repository, replace `image:` with `build: .` in your compose file, and use `docker compose up -d --build` (after `git pull` to upgrade).
 
+## Compatibility in 1.x
+
+Upgrading within 1.x does not break a working setup:
+
+- **API:** the endpoints and fields in [Command line and API](cli-and-api.md#api) are not removed or changed. New endpoints, fields and values can be added, so ignore ones you do not know.
+- **Settings:** an existing `settings.json` keeps working, and so do the [environment variables](settings.md#files-and-environment), including `RADARR_URL`, `RADARR_API_KEY`, `SONARR_URL` and `SONARR_API_KEY`.
+- **Paths and images:** `scripts/trailer-park.sh` stays where it is, and the image tags keep their names: `latest`, `X`, `X.Y` and `X.Y.Z`.
+
+The exception is security: a fix may refuse a setting that turns out to be unsafe, and the release notes will say so. Everything else, such as the look of the interface, log and message wording and the other files in `/config`, can change in any release.
+
 ## From an older version
 
 - **From v0.13.x or older:** the filesystem root and Trailer Park's own folders are no longer accepted as **Media folder**. If yours is one of them, set it to the folder your libraries are in.
