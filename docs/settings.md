@@ -2,7 +2,7 @@
 
 [README](../README.md) · [Using the app](using.md) · Settings · [How a trailer is chosen](trailer-selection.md) · [Command line and API](cli-and-api.md) · [Security](security.md) · [Upgrading](upgrading.md)
 
-Settings are saved with **Save changes** (or **Discard**). Leaving Settings with unsaved changes asks first. Connections are saved as you add them. The sections are grouped under **Setup** (how the app is configured) and **Library** (what you have decided about your titles, currently **Ignored**). Un-ignoring applies at once.
+Settings are saved with **Save changes** (or **Discard**). Moving to another section or leaving Settings with unsaved changes asks whether to save or discard them. Connections are saved as you add them. The sections are grouped under **Setup** (how the app is configured) and **Library** (what you have decided about your titles, currently **Ignored**). Un-ignoring applies at once.
 
 | Section | What it controls |
 |---|---|
@@ -13,7 +13,7 @@ Settings are saved with **Save changes** (or **Discard**). Leaving Settings with
 | **Downloads** | yt-dlp version and updates, and whether the [cookies file](trailer-selection.md#yt-dlp) is in use. **Resolution** (maximum: 480p, 720p, **1080p**, 4K), **Output container** (**mkv** or mp4; mp4 prefers H.264 so files play on more devices) and **Concurrent downloads** (**1** to 4). Changes only affect new downloads. |
 | **Automation** | **Sync interval** (Off, **5**, 10, 15, 30 minutes, 1, 6 or 24 hours) with the **Next sync** time and **Sync now**, **Only grab monitored titles** (off by default), and **Activity retention** (60, **90** or 180 days, 1 year, or forever). |
 | **Notifications** | An optional Discord webhook URL (only `https://discord.com/api/webhooks/...` addresses are accepted) with **Send test**, and toggles for **Trailer downloaded** and **Grab failed** (both on by default). Batches and Sync now send one summary instead of one message per title. |
-| **Security** | **Require login**: **No** (default; choosing it again removes the password and token), **Yes**, or yes except from the [local network](security.md#local-network). With either yes: the **Password** (at least 8 characters) and the **API token** for scripts. See [Login](../README.md#login). |
+| **Security** | **Require login**: **No** (default; choosing it again removes the password and token), **Yes**, or yes except from the [local network](security.md#local-network). With either yes: the **Password** (at least 8 characters) and the **API token** for scripts, shown once, in a dialog, when you make it. See [Login](../README.md#login). |
 | **Ignored** | The titles you chose to ignore, each with **Un-ignore**. |
 
 ## Automatic grabs

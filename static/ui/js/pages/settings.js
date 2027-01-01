@@ -74,7 +74,7 @@ export function mount(container, { query, navigate }) {
   let secrets = {};                  // {tmdb_api_key, discord_webhook_url, auth_password, clear_*}
   let confirmation = "";             // the new password, typed again
   let loginChoice = null;            // unsaved "Require login" answer
-  let newToken = "";                 // shown once, right after it is made
+  let tokenDialog = null;            // the only place a new token is ever shown
   let ytdlp = null;
   let stopped = false;
   let nextTimer = null;
@@ -96,16 +96,23 @@ export function mount(container, { query, navigate }) {
   function setDraft(key, value) { draft[key] = value; paintFoot(); }
   function setSecret(key, value) { secrets[key] = value; if (value) secrets[`clear_${key}`] = false; paintFoot(); }
 
-  /* leaving with unsaved edits: in-app links and Back/Forward ask with a dialog, reload and close with the browser's */
+  /* unsaved edits: another section, in-app links and Back/Forward ask with a dialog; reload and close with the browser's.
+     Resolves true when it is fine to move on: the edits were saved or thrown away. */
   const unsaved = () => Boolean(server) && dirty();
   function confirmLeave() {
     return new Promise((resolve) => {
-      let leave = false;
-      const d = createDialog({ title: "Discard unsaved changes?", size: "sm", role: "alertdialog", tone: "danger", onClose: () => resolve(leave) });
+      let choice = "";
+      const done = async () => {
+        if (choice === "discard") discard();
+        resolve(choice === "save" ? await save() : choice === "discard");
+      };
+      const d = createDialog({ title: "Save your changes?", size: "sm", role: "alertdialog", onClose: done });
+      const pick = (value) => () => { choice = value; d.close(); };
       const keep = btn("btn--tertiary", "Keep editing", d.close);
-      d.body.append(h("p", { class: "hint hint--lead" }, "Your edits to Settings have not been saved. Leaving this page throws them away."));
+      d.body.append(h("p", { class: "hint hint--lead" }, "You have changes to Settings that are not saved."));
       d.footer.append(h("span", {}), h("div", { class: "dialog__actions" }, keep,
-        btn("btn--danger-solid", "Discard changes", () => { leave = true; d.close(); })));
+        btn("btn--tertiary btn--danger", "Discard changes", pick("discard")),
+        btn("btn--primary", "Save changes", pick("save"))));
       keep.focus();
     });
   }
@@ -118,9 +125,16 @@ export function mount(container, { query, navigate }) {
     replace(navEl, GROUPS.map(([id, label]) => h("div", { class: "settings-nav__group", role: "group", "aria-labelledby": `settings-nav-${id}` },
       h("span", { class: "settings-nav__label", id: `settings-nav-${id}` }, label),
       SECTIONS.filter((s) => s.group === id).map((s) => h("a", { class: "settings-nav__item", href: `/settings?section=${s.id}`, "aria-current": s.id === section ? "page" : null,
-        onclick: (e) => { e.preventDefault(); section = s.id; replaceUrl(`/settings?section=${s.id}`); paintSection(); container.querySelector(`[aria-current="page"]`)?.focus(); } },
+        onclick: (e) => { e.preventDefault(); openSection(s.id); } },
         icon(s.icon), s.label)))));
     navEl.querySelector('[aria-current="page"]')?.scrollIntoView({ inline: "nearest", block: "nearest" });
+  }
+  async function openSection(id) {
+    if (id !== section) {
+      if (unsaved() && !await confirmLeave()) return;
+      section = id; replaceUrl(`/settings?section=${id}`); paintSection();
+    }
+    container.querySelector(`[aria-current="page"]`)?.focus();
   }
   let saveMsg = "";
   function paintFoot() {
@@ -136,13 +150,13 @@ export function mount(container, { query, navigate }) {
   function discard() { draft = { ...server.settings }; secrets = {}; confirmation = ""; loginChoice = null; saveMsg = ""; paintSection(); }
   async function save() {
     const mode = loginMode();
-    const refuse = (message) => { replace(bannerEl, notice("danger", message)); window.scrollTo(0, 0); };
+    const refuse = (message) => { replace(bannerEl, notice("danger", message)); window.scrollTo(0, 0); return false; };
     if (mode !== "no" && !server.auth.password && !secrets.auth_password) return refuse("Enter a password to turn login on.");
     if (secrets.auth_password && secrets.auth_password !== confirmation) return refuse("The two passwords don't match.");
     const turningOff = mode === "no" && server.auth.password;
     if (turningOff && !await confirmAction("Turn off login?",
       "The password and API token are removed, and anyone who can reach Trailer Park can use it. Anything using the token, such as a plugin, needs a new one if you turn login on again.",
-      "Turn off login")) return;
+      "Turn off login")) return false;
     const payload = {};
     for (const k of dirtyKeys()) payload[k] = draft[k];
     for (const k of SECRET_KEYS) {
@@ -154,17 +168,17 @@ export function mount(container, { query, navigate }) {
       server = await api.put("/settings", payload);
       draft = { ...server.settings }; secrets = {}; confirmation = ""; loginChoice = null; replace(bannerEl);
       if (payload.auth_password) document.documentElement.dataset.auth = "on";   // shows Log out
-      if (turningOff) { document.documentElement.dataset.auth = ""; newToken = ""; }
+      if (turningOff) document.documentElement.dataset.auth = "";
       saveMsg = "Changes saved";
       paintSection();
       setTimeout(() => { saveMsg = ""; if (!stopped) paintFoot(); }, 2500);
-    } catch (e) { replace(bannerEl, notice("danger", e.message)); window.scrollTo(0, 0); }
+      return true;
+    } catch (e) { return refuse(e.message); }
   }
 
   function paintSection() {
     const def = SECTIONS.find((s) => s.id === section);
     paintNav();
-    if (section !== "security") newToken = "";
     replace(headEl, h("div", {}, h("h2", { id: "settings-title", class: "panel__title" }, def.label), h("p", { class: "settings__blurb" }, def.blurb)));
     clearInterval(nextTimer);
     bodyEl.classList.toggle("settings__body--flush", section === "ignored");
@@ -480,9 +494,29 @@ export function mount(container, { query, navigate }) {
     try {
       server = await api.put("/settings", payload);
       draft = { ...server.settings, ...Object.fromEntries(edits) };
-      newToken = ""; replace(bannerEl);
+      replace(bannerEl);
       paintSection();
     } catch (e) { toast(e.message, "danger"); }
+  }
+  function showToken(token) {
+    const shown = textInput(token, () => {}, { readonly: true, onfocus: (e) => e.target.select() });
+    const result = h("div", {});
+    async function copy() {
+      replace(result);
+      // The clipboard needs HTTPS or localhost. Over plain HTTP, say so and select the token for copying by hand.
+      try { await navigator.clipboard.writeText(token); return true; }
+      catch {
+        replace(result, notice("danger", "Copy failed. The token is selected: press Ctrl+C or Cmd+C to copy it, then close this dialog."));
+        shown.el.focus(); shown.el.select();
+        return false;
+      }
+    }
+    const d = tokenDialog = createDialog({ title: "Your new API token", size: "sm", backdrop: false });
+    d.body.append(h("div", { class: "stack" }, field("API token", "Copy it now. It can't be shown again.", shown.el, shown.id), result));
+    d.footer.append(h("span", {}), h("div", { class: "dialog__actions" },
+      btn("btn--tertiary", "Copy", async () => { if (await copy()) replace(result, notice("info", "Token copied.")); }, "copy"),
+      btn("btn--primary", "Copy and close", async () => { if (await copy()) { d.close(); toast("Token copied.", "success"); } })));
+    shown.el.focus();
   }
   function security() {
     const auth = server.auth;
@@ -514,26 +548,21 @@ export function mount(container, { query, navigate }) {
 
     const tokenBlock = () => {
       if (!auth.password) return h("p", { class: "muted" }, "Save your password first, then generate a token here.");
-      const shown = textInput(newToken, () => {}, { readonly: true, onfocus: (e) => e.target.select() });
-      const copy = btn("btn--secondary", "Copy", async () => {
-        try { await navigator.clipboard.writeText(newToken); toast("Token copied.", "success"); }
-        // The clipboard API needs HTTPS or localhost; over plain HTTP, select it for the visitor.
-        catch { shown.el.focus(); toast("Press Ctrl+C or Cmd+C to copy the selected token.", "info"); }
-      }, "copy");
       const make = btn(auth.api_token ? "btn--tertiary" : "btn--secondary", auth.api_token ? "Replace token" : "Generate token", async () => {
         if (auth.api_token && !await confirmAction("Replace the API token?", "Anything using the current token stops working until you give it the new one.", "Replace token")) return;
         try {
-          newToken = (await api.post("/settings/api-token", {})).token;
+          const { token } = await api.post("/settings/api-token", {});
+          if (stopped) return;
           server.auth.api_token = true;
           paintSection();
-          bodyEl.querySelector("[readonly]")?.focus();
+          bodyEl.querySelector("[data-token]")?.focus(); // where focus returns when the dialog closes
+          showToken(token);
         } catch (e) { toast(e.message, "danger"); }
-      }, "key");
+      }, "key", { "data-token": "" });
       return h("div", { class: "stack" },
         h("div", { class: "row-gap" }, status(auth.api_token, "Token saved"),
           auth.api_token_from_env ? h("span", { class: "hint" }, "API_TOKEN from the environment also works.") : null),
-        newToken ? field("Your new token", "Copy it now. It can't be shown again.", shown.el, shown.id) : null,
-        h("div", { class: "row-gap" }, newToken ? copy : null, make,
+        h("div", { class: "row-gap" }, make,
           auth.api_token ? btn("btn--tertiary btn--danger", "Remove", async () => {
             if (await confirmAction("Remove the API token?", "Anything using it stops working.", "Remove token")) removeNow({ clear_auth_api_token: true });
           }, "trash") : null));
@@ -552,5 +581,5 @@ export function mount(container, { query, navigate }) {
   api.get("/settings").then((s) => { if (stopped) return; server = s; draft = { ...s.settings }; paintSection(); })
     .catch((e) => replace(bannerEl, notice("danger", e.message)));
   paintNav();
-  return () => { stopped = true; clearInterval(nextTimer); unguard(); window.removeEventListener("beforeunload", beforeUnload); };
+  return () => { stopped = true; tokenDialog?.close(); clearInterval(nextTimer); unguard(); window.removeEventListener("beforeunload", beforeUnload); };
 }
