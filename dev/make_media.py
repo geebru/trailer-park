@@ -33,6 +33,13 @@ MOVIES = [
     ("Dune", 2021, "Dune (2021)", 438631, "multiple_nomatch"),
     ("Oppenheimer", 2023, "Oppenheimer (2023)", 872585, "mismatched_dir"),
 ]
+# Trailers in several languages, for the preferred language setting.
+MOVIES += [
+    ("Zootopia 2", 2025, "Zootopia 2 (2025)", 1084242, "missing"),
+    ("Das Boot", 1981, "Das Boot (1981)", 387, "missing"),
+    ("Toni Erdmann", 2016, "Toni Erdmann (2016)", 374475, "missing"),
+    ("Infernal Affairs", 2002, "Infernal Affairs (2002)", 10775, "missing"),
+]
 MOVIES_NO_FILE = [("Upcoming Movie", 2027, "Upcoming Movie (2027)", 1)]   # Radarr hasFile=false
 MOVIES_UNMONITORED = [("Shelved Movie", 2021, "Shelved Movie (2021)", 3)]    # Radarr monitored=false, no trailer
 MOVIES_NO_FOLDER = [("Ghost Movie", 2022, "Ghost Movie (2022)", 2)]       # folder absent on disk

@@ -28,6 +28,12 @@ const SECRET_KEYS = ["tmdb_api_key", "discord_webhook_url", "auth_password"];
 const INTERVALS = [[0, "Off"], [5, "5 minutes"], [10, "10 minutes"], [15, "15 minutes"], [30, "30 minutes"], [60, "1 hour"], [360, "6 hours"], [1440, "24 hours"]];
 const RETENTION = [[60, "60 days"], [90, "90 days"], [180, "180 days"], [365, "1 year"], [0, "Forever"]];
 const SEASON_FALLBACK = [["first", "First season (spoiler-free)"], ["latest", "Latest season"], ["off", "Off"]];
+// The menu's starting list; the API takes any two-letter code.
+const LANGUAGES = [["", "No preference"], ["original", "Original language"],
+  ["zh", "Chinese"], ["cs", "Czech"], ["da", "Danish"], ["nl", "Dutch"], ["en", "English"], ["fi", "Finnish"],
+  ["fr", "French"], ["de", "German"], ["hi", "Hindi"], ["hu", "Hungarian"], ["it", "Italian"], ["ja", "Japanese"],
+  ["ko", "Korean"], ["no", "Norwegian"], ["pl", "Polish"], ["pt", "Portuguese"], ["ru", "Russian"],
+  ["es", "Spanish"], ["sv", "Swedish"], ["tr", "Turkish"]];
 const QUALITY = [[480, "480p"], [720, "720p"], [1080, "1080p"], [2160, "4K"]];
 const REQUIRE_LOGIN = [["no", "No"], ["always", "Yes"], ["local", "Yes, except from the local network"]];
 
@@ -356,10 +362,19 @@ export function mount(container, { query, navigate }) {
     return h("div", { class: "narrow" },
       field("YouTube search fallback", "Search YouTube directly. Results are scored with the same keywords.", sel.el, sel.id));
   }
+  function language() {
+    const other = selectInput([["on", "Use the best match"], ["off", "No fallback"]], draft.language_fallback, (v) => setDraft("language_fallback", v));
+    const otherField = field("If it isn’t available", "", other.el, other.id);
+    const preferred = selectInput(LANGUAGES, draft.preferred_language, (v) => { setDraft("preferred_language", v); otherField.hidden = !v; });
+    // Only means something once there is a preferred language.
+    otherField.hidden = !draft.preferred_language;
+    return h("div", { class: "grid2" }, field("Preferred language", "", preferred.el, preferred.id), otherField);
+  }
   function behavior() {
     return h("div", { class: "stack stack--loose" },
       group("Keywords", "Trailer titles are scored against these words to pick the best match.",
         h("div", { class: "grid2" }, termEditor("preferred_terms", "Positive keywords", "success", "Increase score"), termEditor("excluded_terms", "Negative keywords", "danger", "Reduce score"))),
+      group("Language", "Which language the trailer should be in.", language()),
       group("Fallbacks", "What to try when TMDB has no suitable trailer for a title.",
         seasonFallback(), youtubeSearch()));
   }
