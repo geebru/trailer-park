@@ -1,5 +1,37 @@
 # Trailer Park — Changelog
 
+## [0.13.0](https://github.com/geebru/trailer-park/compare/v0.12.0...v0.13.0) (2027-01-01)
+
+
+### ⚠ BREAKING CHANGES
+
+* **engine:** naming that could reach media files is now refused. With a blank Trailer folder, end the file name in "trailer"; don't use a season or extras folder as the Trailer folder.
+
+### ✨ Features
+
+* **api:** add optional authentication to the web UI and API ([#117](https://github.com/geebru/trailer-park/issues/117)) ([eff70c0](https://github.com/geebru/trailer-park/commit/eff70c0cd587e409e10b1f278355fbc5058ee1a9))
+* **engine:** retry temporary download failures and pace batches ([#114](https://github.com/geebru/trailer-park/issues/114)) ([b8cde38](https://github.com/geebru/trailer-park/commit/b8cde386810fa25a041401abdee92f51ba9e6310)), refs [#14](https://github.com/geebru/trailer-park/issues/14)
+* **settings:** add path mapping between the Arr and this app ([#116](https://github.com/geebru/trailer-park/issues/116)) ([dd792e9](https://github.com/geebru/trailer-park/commit/dd792e91655fc0505919d9539a7e6b60f3b85751)), refs [#17](https://github.com/geebru/trailer-park/issues/17)
+* **settings:** warn before leaving with unsaved changes ([#109](https://github.com/geebru/trailer-park/issues/109)) ([ee991ee](https://github.com/geebru/trailer-park/commit/ee991ee2e305d47b1d14d7bc4db481de127c80bf)), refs [#77](https://github.com/geebru/trailer-park/issues/77)
+
+
+### 🐛 Bug fixes
+
+* **activity:** let cut-off log messages be expanded ([#108](https://github.com/geebru/trailer-park/issues/108)) ([4cbd908](https://github.com/geebru/trailer-park/commit/4cbd9081bfc30269131236a76b417a2c2c61dc33)), refs [#97](https://github.com/geebru/trailer-park/issues/97)
+* **engine:** never write over or delete media files ([#126](https://github.com/geebru/trailer-park/issues/126)) ([5d7c722](https://github.com/geebru/trailer-park/commit/5d7c722f9622d2557c5ec618b2974f5f496c11bd))
+* scan the image and ship patched Alpine packages ([#113](https://github.com/geebru/trailer-park/issues/113)) ([ad30eb4](https://github.com/geebru/trailer-park/commit/ad30eb4d19de67ac6b337b9cb6a92f97e75877c1))
+* **settings:** stop the test buttons saving the secret ([#107](https://github.com/geebru/trailer-park/issues/107)) ([774f65c](https://github.com/geebru/trailer-park/commit/774f65c39576b9f51e9a8f0df4203557a9e7a22c)), refs [#78](https://github.com/geebru/trailer-park/issues/78)
+
+
+### 📝 Documentation
+
+* update README to reflect Silo support ([#103](https://github.com/geebru/trailer-park/issues/103)) ([0cae0d0](https://github.com/geebru/trailer-park/commit/0cae0d01218d2f3f1d1ba5bf4b1cccc96c69b1ac))
+
+
+### Other changes
+
+* **engine:** cover the trailer file safety rules ([#110](https://github.com/geebru/trailer-park/issues/110)) ([6d87ca0](https://github.com/geebru/trailer-park/commit/6d87ca05da5a7fc9cf17c789e0c6caf240a9aee0)), refs [#105](https://github.com/geebru/trailer-park/issues/105)
+
 ## [0.12.0](https://github.com/geebru/trailer-park/compare/v0.11.0...v0.12.0) (2026-11-10)
 
 
