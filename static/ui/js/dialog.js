@@ -2,9 +2,9 @@ import { h } from "./dom.js";
 import { icon } from "./icons.js";
 
 /** Modal built on the native <dialog>: focus trap, Escape, inert page and focus return come from the browser.
- *  Returns {el, body, footer, close, setHeading(title, sub)}. Clicking the backdrop closes it. */
+ *  Returns {el, body, footer, close, setHeading(title, sub)}. Clicking the backdrop closes it, unless `backdrop` is false. */
 let counter = 0;
-export function createDialog({ title, subtitle, size = "md", role = "dialog", onClose, tone } = {}) {
+export function createDialog({ title, subtitle, size = "md", role = "dialog", onClose, tone, backdrop = true } = {}) {
   const id = `dlg-${++counter}`;
   const titleEl = h("h2", { id: `${id}-title`, class: "dialog__title" }, title);
   const subEl = h("p", { class: "dialog__sub" }, subtitle);
@@ -15,7 +15,7 @@ export function createDialog({ title, subtitle, size = "md", role = "dialog", on
   const el = h("dialog", { class: `dialog dialog--${size}${tone ? ` dialog--${tone}` : ""}`, "aria-labelledby": `${id}-title`, role },
     h("header", { class: "dialog__head" }, h("div", { class: "dialog__heading" }, h("div", { class: "dialog__titlerow" }, lead, titleEl), subtitle ? subEl : null), closeBtn),
     body, footer);
-  el.addEventListener("click", (e) => { if (e.target === el) close(); });
+  el.addEventListener("click", (e) => { if (backdrop && e.target === el) close(); });
   el.addEventListener("close", () => { el.remove(); onClose?.(); });
   function close() { if (el.open) el.close(); else el.remove(); }
   document.body.append(el);
