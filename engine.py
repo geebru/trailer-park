@@ -94,7 +94,7 @@ DOWNLOAD_SLOT_DIR = os.environ.get(
 DEFAULT_SETTINGS = {
     "tmdb_api_key": os.environ.get("TMDB_API_KEY", ""),
     "discord_webhook_url": os.environ.get("DISCORD_WEBHOOK_URL", ""),
-    # Legacy v0.5.x fields are kept for automatic migration.
+    # Legacy v0.5.x fields, for automatic migration. Kept for all of 1.x (docs/upgrading.md).
     "radarr_url": (os.environ.get("RADARR_URL") or "http://radarr:7878").rstrip("/"),
     "radarr_api_key": os.environ.get("RADARR_API_KEY", ""),
     "sonarr_url": (os.environ.get("SONARR_URL") or "http://sonarr:8989").rstrip("/"),
