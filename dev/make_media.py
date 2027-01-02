@@ -5,7 +5,7 @@ Creates empty-ish video files in the folder layouts the engine recognises, plus
 .dev-catalog.json, which dev/mock_arr.py serves as if it were Radarr/Sonarr.
 Nothing here touches real media. Output is deterministic (fixed random seed).
 
-    python make_media.py --out /data/media [--movies 250] [--shows 120] [--reset]
+    python make_media.py --out /data/media [--movies 20] [--shows 10] [--reset]
 
 Trailer states produced (matching the default settings: folder "trailers",
 template "{title} ({year}).trailer"):
@@ -33,12 +33,56 @@ MOVIES = [
     ("Dune", 2021, "Dune (2021)", 438631, "multiple_nomatch"),
     ("Oppenheimer", 2023, "Oppenheimer (2023)", 872585, "mismatched_dir"),
 ]
-# Trailers in several languages, for the preferred language setting.
+# Well-known releases with no trailer yet, for trying Grab and the language
+# settings against real TMDB data.
 MOVIES += [
+    # English
+    ("Avengers: Doomsday", 2026, "Avengers - Doomsday (2026)", 1003596, "missing"),
     ("Zootopia 2", 2025, "Zootopia 2 (2025)", 1084242, "missing"),
-    ("Das Boot", 1981, "Das Boot (1981)", 387, "missing"),
+    ("Anora", 2024, "Anora (2024)", 1064213, "missing"),
+    ("Inside Out 2", 2024, "Inside Out 2 (2024)", 1022789, "missing"),
+    ("Barbie", 2023, "Barbie (2023)", 346698, "missing"),
+    ("Everything Everywhere All at Once", 2022, "Everything Everywhere All at Once (2022)", 545611, "missing"),
+    ("Top Gun: Maverick", 2022, "Top Gun - Maverick (2022)", 361743, "missing"),
+    ("The Dark Knight", 2008, "The Dark Knight (2008)", 155, "missing"),
+    # German
+    ("All Quiet on the Western Front", 2022, "All Quiet on the Western Front (2022)", 49046, "missing"),
     ("Toni Erdmann", 2016, "Toni Erdmann (2016)", 374475, "missing"),
+    ("The Lives of Others", 2006, "The Lives of Others (2006)", 582, "missing"),
+    ("Das Boot", 1981, "Das Boot (1981)", 387, "missing"),
+    # French
+    ("Anatomy of a Fall", 2023, "Anatomy of a Fall (2023)", 915935, "missing"),
+    ("Portrait of a Lady on Fire", 2019, "Portrait of a Lady on Fire (2019)", 531428, "missing"),
+    ("Amélie", 2001, "Amélie (2001)", 194, "missing"),
+    # Japanese
+    ("Godzilla Minus One", 2023, "Godzilla Minus One (2023)", 940721, "missing"),
+    ("Drive My Car", 2021, "Drive My Car (2021)", 758866, "missing"),
+    ("Your Name.", 2016, "Your Name (2016)", 372058, "missing"),
+    ("Spirited Away", 2001, "Spirited Away (2001)", 129, "missing"),
+    # Korean
+    ("Parasite", 2019, "Parasite (2019)", 496243, "missing"),
+    ("Oldboy", 2003, "Oldboy (2003)", 670, "missing"),
+    # Spanish
+    ("Society of the Snow", 2023, "Society of the Snow (2023)", 906126, "missing"),
+    ("Roma", 2018, "Roma (2018)", 426426, "missing"),
+    ("Pan's Labyrinth", 2006, "Pan's Labyrinth (2006)", 1417, "missing"),
+    # Italian
+    ("Life Is Beautiful", 1997, "Life Is Beautiful (1997)", 637, "missing"),
+    ("Cinema Paradiso", 1988, "Cinema Paradiso (1988)", 11216, "missing"),
+    # Portuguese
+    ("I'm Still Here", 2024, "I'm Still Here (2024)", 1000837, "missing"),
+    ("City of God", 2002, "City of God (2002)", 598, "missing"),
+    # Cantonese and Mandarin
     ("Infernal Affairs", 2002, "Infernal Affairs (2002)", 10775, "missing"),
+    ("Crouching Tiger, Hidden Dragon", 2000, "Crouching Tiger, Hidden Dragon (2000)", 146, "missing"),
+    ("In the Mood for Love", 2000, "In the Mood for Love (2000)", 843, "missing"),
+    # Hindi and Telugu
+    ("RRR", 2022, "RRR (2022)", 579974, "missing"),
+    ("3 Idiots", 2009, "3 Idiots (2009)", 20453, "missing"),
+    # Danish, Norwegian and Polish
+    ("The Worst Person in the World", 2021, "The Worst Person in the World (2021)", 660120, "missing"),
+    ("Another Round", 2020, "Another Round (2020)", 580175, "missing"),
+    ("Cold War", 2018, "Cold War (2018)", 440298, "missing"),
 ]
 MOVIES_NO_FILE = [("Upcoming Movie", 2027, "Upcoming Movie (2027)", 1)]   # Radarr hasFile=false
 MOVIES_UNMONITORED = [("Shelved Movie", 2021, "Shelved Movie (2021)", 3)]    # Radarr monitored=false, no trailer
@@ -56,13 +100,18 @@ SHOWS = [
     ("Fallout", 2024, "Fallout (2024)", 106379, "ok"),
     ("Arcane", 2021, "Arcane (2021)", 94605, "missing"),
 ]
+SHOWS += [
+    ("Succession", 2018, "Succession (2018)", 76331, "missing"),
+    ("Breaking Bad", 2008, "Breaking Bad (2008)", 1396, "missing"),
+    ("Dark", 2017, "Dark (2017)", 70523, "missing"),
+    ("Money Heist", 2017, "Money Heist (2017)", 71446, "missing"),
+    ("Lupin", 2021, "Lupin (2021)", 96677, "missing"),
+    ("Squid Game", 2021, "Squid Game (2021)", 93405, "missing"),
+    ("Alice in Borderland", 2020, "Alice in Borderland (2020)", 110316, "missing"),
+    ("The Bridge", 2011, "The Bridge (2011)", 45016, "missing"),
+    ("My Brilliant Friend", 2018, "My Brilliant Friend (2018)", 78154, "missing"),
+]
 SHOWS_UNMONITORED = [("Shelved Show", 2020, "Shelved Show (2020)", 4)]       # Sonarr monitored=false, no trailer
-
-WORDS_A = ["Silent", "Crimson", "Last", "Broken", "Golden", "Hidden", "Midnight", "Electric",
-           "Paper", "Northern", "Burning", "Quiet", "Iron", "Velvet", "Lost", "Distant"]
-WORDS_B = ["Harbor", "Empire", "Garden", "Signal", "Kingdom", "Orchard", "Voyage", "Circuit",
-           "Letter", "Horizon", "Mirror", "Summit", "Archive", "Tide", "Station", "Parade"]
-
 
 def write(path, size=64):
     os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -100,8 +149,8 @@ def make_trailers(folder, title, year, state):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default="/data/media")
-    ap.add_argument("--movies", type=int, default=250, help="filler movies in addition to the scenario titles")
-    ap.add_argument("--shows", type=int, default=120, help="filler shows in addition to the scenario titles")
+    ap.add_argument("--movies", type=int, default=20, help="filler movies in addition to the scenario titles")
+    ap.add_argument("--shows", type=int, default=10, help="filler shows in addition to the scenario titles")
     ap.add_argument("--reset", action="store_true", help="delete movies/, movies-4k/, tv/ first")
     a = ap.parse_args()
     out = os.path.abspath(a.out)
@@ -148,20 +197,15 @@ def main():
     weights = [("ok", 55), ("missing", 25), ("mismatched", 12), ("multiple", 8)]
     states = [s for s, w in weights for _ in range(w)]
 
-    def filler(n, key, root, kind):
-        seen = set()
-        i = 0
-        while i < n:
-            title = f"{rng.choice(WORDS_A)} {rng.choice(WORDS_B)}"
+    # Obviously made-up names that sort together, with ids TMDB does not have.
+    def filler(n, key, root, label):
+        for i in range(1, n + 1):
+            title = f"Filler {label} {i:02d}"
             year = rng.randint(1995, 2025)
-            if (title, year) in seen:
-                continue
-            seen.add((title, year))
-            add(key, root, title, year, f"{title} ({year})", 100000 + len(catalog[key]), rng.choice(states))
-            i += 1
+            add(key, root, title, year, f"{title} ({year})", 999000000 + len(catalog[key]), rng.choice(states))
 
-    filler(a.movies, "radarr_main", "movies", "movie")
-    filler(a.shows, "sonarr_main", "tv", "show")
+    filler(a.movies, "radarr_main", "movies", "Movie")
+    filler(a.shows, "sonarr_main", "tv", "Show")
 
     os.makedirs(out, exist_ok=True)
     with open(os.path.join(out, ".dev-catalog.json"), "w", encoding="utf-8") as f:
