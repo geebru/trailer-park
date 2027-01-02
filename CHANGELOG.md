@@ -1,5 +1,23 @@
 # Trailer Park — Changelog
 
+## [1.1.0](https://github.com/geebru/trailer-park/compare/v1.0.0...v1.1.0) (2027-01-02)
+
+
+### ✨ Features
+
+* **settings:** choose a preferred trailer language ([#135](https://github.com/geebru/trailer-park/issues/135)) ([d039491](https://github.com/geebru/trailer-park/commit/d039491d69d54f5d16008be6df858d432b1e27e5)), refs [#134](https://github.com/geebru/trailer-park/issues/134)
+* **trailers:** show trailer language and simplify row details ([#140](https://github.com/geebru/trailer-park/issues/140)) ([ce9f6e6](https://github.com/geebru/trailer-park/commit/ce9f6e6f0116547ee35c706491c2565d4dd87da9))
+
+
+### 🐛 Bug fixes
+
+* give dropdown arrows room and line up lone selects ([#138](https://github.com/geebru/trailer-park/issues/138)) ([9fc8167](https://github.com/geebru/trailer-park/commit/9fc8167a1a2d38868a041ad31da6cdd150694635))
+
+
+### Other changes
+
+* **dev:** use well-known titles in the fake library ([#137](https://github.com/geebru/trailer-park/issues/137)) ([9b72fbe](https://github.com/geebru/trailer-park/commit/9b72fbe68eb687d6a9d18069f8658c8573737a4e))
+
 ## [1.0.0](https://github.com/geebru/trailer-park/compare/v0.13.0...v1.0.0) (2027-01-01)
 
 
