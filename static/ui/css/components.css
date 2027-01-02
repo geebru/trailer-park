@@ -233,6 +233,26 @@
   display: none;
 }
 
+/* Our own chevron: the native arrow sits against the right edge and padding does not move it.
+   Two diagonal strokes, so it follows the theme tokens without an image file. */
+.select {
+  appearance: none;
+  padding-right: var(--space-8);
+  background-image:
+    linear-gradient(45deg, transparent calc(50% - 1px), var(--text-muted) 0 calc(50% + 1px), transparent 0),
+    linear-gradient(-45deg, transparent calc(50% - 1px), var(--text-muted) 0 calc(50% + 1px), transparent 0);
+  background-position: right calc(var(--space-3) + 0.35rem) center, right var(--space-3) center;
+  background-size: 0.35rem 0.35rem;
+  background-repeat: no-repeat;
+}
+
+@media (forced-colors: active) {
+  .select {
+    appearance: auto;
+    padding-right: var(--space-3);
+  }
+}
+
 .search {
   display: flex;
   align-items: center;
@@ -871,6 +891,13 @@
 
 .narrow {
   max-width: 36rem;
+}
+
+/* A lone select that lines up with one column of .grid2. */
+@media (min-width: 40rem) {
+  .select--half {
+    width: calc((100% - var(--space-5)) / 2);
+  }
 }
 
 .grid2,
