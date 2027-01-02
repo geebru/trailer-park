@@ -345,7 +345,7 @@ export function mount(container, { query, navigate }) {
   function seasonFallback() {
     const sel = selectInput(SEASON_FALLBACK, draft.season_fallback, (v) => setDraft("season_fallback", v));
     // The one-line hint stays visible (and describes the select); the detail folds away.
-    const more = h("details", { class: "disclosure hint" },
+    const more = h("details", { class: "disclosure hint narrow" },
       h("summary", {}, "How the fallback works"),
       h("div", { class: "disclosure__body" },
         h("p", {}, h("strong", {}, "First season"), " tries season 1, then season 2. ",
@@ -354,13 +354,14 @@ export function mount(container, { query, navigate }) {
         h("p", {}, "The keywords ", h("span", { class: "mono" }, "season 1"), " and ", h("span", { class: "mono" }, "season 01"),
           " are positive keywords by default and add score. Existing installs keep their saved keywords.")));
     const el = field("TV season fallback", "Used only when a show has no show-level trailer on TMDB.", sel.el, sel.id);
+    sel.el.classList.add("select--half");
     el.append(more);
-    return h("div", { class: "narrow" }, el);
+    return el;
   }
   function youtubeSearch() {
     const sel = selectInput([["off", "Off"], ["on", "On"]], draft.youtube_search, (v) => setDraft("youtube_search", v));
-    return h("div", { class: "narrow" },
-      field("YouTube search fallback", "Search YouTube directly. Results are scored with the same keywords.", sel.el, sel.id));
+    sel.el.classList.add("select--half");
+    return field("YouTube search fallback", "Search YouTube directly. Results are scored with the same keywords.", sel.el, sel.id);
   }
   function language() {
     const other = selectInput([["on", "Use the best match"], ["off", "No fallback"]], draft.language_fallback, (v) => setDraft("language_fallback", v));
