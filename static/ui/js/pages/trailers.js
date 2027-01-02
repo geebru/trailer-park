@@ -1,7 +1,7 @@
 import { h, replace } from "../dom.js";
 import { icon } from "../icons.js";
 import { api } from "../api.js";
-import { number } from "../format.js";
+import { number, languageName } from "../format.js";
 import { store } from "../store.js";
 import { openManual, openFiles, openRename, openGrabAll, openGrabSelected, startJob } from "../dialogs.js";
 import { setDisabled } from "../tip.js";
@@ -233,6 +233,22 @@ export function mount(container, { query, navigate }) {
         onchange: (e) => toggle(item, e.target.checked) }));
   }
 
+  // Facts first, then everything worth checking behind a single warning icon.
+  function details(item) {
+    const facts = [
+      item.file_count === 1 && item.total_size ? bytes(item.total_size) : null,
+      item.language_match === true ? languageName(item.language) : null,
+    ].filter(Boolean);
+    const warnings = [
+      item.language_match === false ? languageName(item.language) : null,
+      item.file_count > 1 ? `${item.file_count} files` : null,
+      item.name_differs ? "Name mismatch" : null,
+    ].filter(Boolean);
+    return h("div", { class: "trailer-row__details" },
+      facts.map((text) => h("span", {}, text)),
+      warnings.length ? h("span", { class: "trailer-row__warnings tone-warning" }, icon("triangle-exclamation"), warnings.join(" · ")) : null);
+  }
+
   function row(item) {
     const missing = item.presence === "missing";
     return h("li", { class: "trailer-row" },
@@ -242,11 +258,7 @@ export function mount(container, { query, navigate }) {
       h("div", { class: "trailer-row__file" }, missing
         ? (item.ignored ? h("span", { class: "flag tone-neutral" }, icon("ban"), "Ignored, no trailer wanted")
           : h("span", { class: "flag tone-warning" }, icon("triangle-exclamation"), "No trailer file"))
-        : [h("div", { class: "trailer-row__path" }, (item.primary_file || "").replace(/^trailers\//i, "")),
-           h("div", { class: "trailer-row__flags" },
-             item.file_count === 1 && item.total_size ? h("span", { class: "trailer-row__size" }, bytes(item.total_size)) : null,
-             item.name_differs ? h("span", { class: "flag tone-warning" }, icon("triangle-exclamation"), "Name mismatch") : null,
-             item.file_count > 1 ? h("span", { class: "flag tone-info" }, icon("circle-info"), `${item.file_count} files`) : null)]),
+        : details(item)),
       h("div", { class: "trailer-row__actions" }, actionButtons(item)));
   }
 

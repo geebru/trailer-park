@@ -88,6 +88,37 @@ class PreferredLanguage(unittest.TestCase):
         keys, _ = self.pick([video("show-en", "en")], media_type="tv", seasons=seasons)
         self.assertEqual(keys, ["show-en"])
 
+    def test_falling_back_is_logged_as_a_warning(self):
+        def warnings(language, candidate):
+            settings = {"preferred_language": language}
+            with mock.patch.dict(E.SETTINGS, settings), \
+                    mock.patch.object(E, "download", return_value={"ok": True}), \
+                    mock.patch.object(E, "log_step") as log_step:
+                E.try_candidates([{"key": "k", "name": "n", **candidate}], "out", [])
+            return [c.kwargs["text"] for c in log_step.call_args_list
+                    if c.kwargs.get("level") == E.logging.WARNING]
+
+        self.assertEqual(warnings("", {"language": "en"}), [])
+        self.assertEqual(warnings("nl", {"language": "nl", "preferred": True}), [])
+        self.assertEqual(
+            warnings("nl", {"language": "en", "preferred": False}),
+            ["Not in the preferred language (nl): falling back to a trailer in en."])
+        self.assertIn("an unknown language", warnings("original", {"via_search": True})[0])
+
+    def test_downloaded_trailer_is_compared_with_the_preference(self):
+        def check(preference, **record):
+            with mock.patch.dict(E.SETTINGS, {"preferred_language": preference}):
+                return E.trailer_language(record)
+
+        self.assertEqual(check("", language="en"), ("en", None))
+        self.assertEqual(check("nl", language="nl"), ("nl", True))
+        self.assertEqual(check("nl", language="en"), ("en", False))
+        self.assertEqual(check("zh", language="cn"), ("cn", True))
+        self.assertEqual(check("original", language="ja", original_language="ja"), ("ja", True))
+        self.assertEqual(check("original", language="en"), ("en", None))
+        for unknown in ("unknown", "untagged", "xx", ""):
+            self.assertEqual(check("nl", language=unknown), (None, None))
+
     def test_settings_validation(self):
         with mock.patch.dict(E.SETTINGS, {"media_root": _config}):
             for value in ("German", "d", "de,en"):

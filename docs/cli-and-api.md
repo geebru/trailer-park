@@ -66,7 +66,7 @@ It returns:
 - `errors`: connections that could not be read, each `connection_id` and `message`.
 - `filters`: `connections` (`id`, `name`, `type`) and `roots`.
 
-`GET <item>` returns one title object, freshly scanned, plus `files`: each `path` (relative to the title's folder), `size`, `matches` (the name follows your naming) and `metadata`. `metadata` is `null` for a file Trailer Park did not download, otherwise `youtube_id`, `name`, `score`, `source`, `downloaded_at`, `language`.
+`GET <item>` returns one title object, freshly scanned, plus `files`: each `path` (relative to the title's folder), `size`, `matches` (the name follows your naming), `rename_to` (the path Rename would give it, or `null` when some file already has that name) and `metadata`. `metadata` is `null` for a file Trailer Park did not download, otherwise `youtube_id`, `name`, `score`, `source`, `downloaded_at`, `language`.
 
 `POST /api/library/refresh` (optional `connection`) rescans, and returns 202 `{"ok": true}`.
 
@@ -84,6 +84,8 @@ It returns:
 | `name_differs` | a trailer exists under another name |
 | `file_count`, `total_size`, `primary_file` | the trailer files; `primary_file` is `null` when there are none |
 | `ignored` | you chose to [ignore](using.md) it |
+| `language` | the TMDB language tag of `primary_file`, or `null` when unknown (not downloaded by Trailer Park, Manual, YouTube search) |
+| `language_match` | `true` or `false` against your preferred language; `null` without one, or when it cannot be told |
 
 ### Grab and replace
 
@@ -99,7 +101,7 @@ Both return 202 `{"job": ...}`. Only one job can be active per title: 409 `job_a
 | Request | Returns |
 |---|---|
 | `GET /api/jobs` | `{"jobs": [...]}`, newest first; `?active=1` for queued and running only |
-| `GET /api/jobs/<id>?after=<seq>` | the job, plus `lines` after `seq` (each `seq`, `ts`, `stream`, `text`) and `truncated` (older lines were dropped) |
+| `GET /api/jobs/<id>?after=<seq>` | the job, plus `lines` after `seq` (each `seq`, `ts`, `stream`, `level` (`info`, `warning` or `error`), `text`) and `truncated` (older lines were dropped) |
 | `POST /api/jobs/<id>/cancel` | 202 `{"job": ...}`, or 409 `not_active` |
 
 A job has `id`, `kind` (`grab`, `replace`, `force`), `item_key`, `connection_id`, `item_id`, `title` (with the year), `status` (`queued`, `running`, `succeeded`, `failed`, `cancelled`), `progress` (0 to 100, or `null`), `result`, `batch_id`, `created_at`, `started_at`, `finished_at`, `cancel_requested` and `last_seq`. `result` is `null` until the job ends, then has `outcome` (such as `downloaded`, `exists` or `cancelled`), with `saved_to` and `trailer` for a download and `message` for a failure.
