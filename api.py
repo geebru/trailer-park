@@ -142,6 +142,7 @@ def _file_metadata(meta):
         "score": meta.get("score"),
         "source": meta.get("download_source"),
         "downloaded_at": meta.get("downloaded_at"),
+        "language": meta.get("language"),
     }
 
 

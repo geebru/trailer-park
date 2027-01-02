@@ -135,6 +135,10 @@ DEFAULT_SETTINGS = {
     # Minutes between Arr API checks for new imports/upgrades (Radarr) and
     # newly added series (Sonarr). 0 disables the watcher.
     "watch_interval_minutes": os.environ.get("WATCH_INTERVAL_MINUTES", "5"),
+    # Trailer language: "" (no preference) | original | a two-letter code such as de.
+    "preferred_language": os.environ.get("PREFERRED_LANGUAGE", ""),
+    # When TMDB has nothing in that language, take another one (on) or leave the title missing (off).
+    "language_fallback": os.environ.get("LANGUAGE_FALLBACK", "on"),
     # TV shows with no show-level trailer: off | first | latest season.
     "season_fallback": os.environ.get("SEASON_FALLBACK", "first"),
     # Search YouTube directly when TMDB has no usable trailer: off | on.
@@ -556,6 +560,14 @@ def validate_settings_scalars(values):
     if not watch_interval.isdigit() or not 0 <= int(watch_interval) <= 1440:
         raise ValueError("Watch interval must be between 0 (off) and 1440 minutes.")
 
+    language = str(values.get("preferred_language", "")).strip().lower()
+    if language not in ("", "original") and not LANGUAGE_CODE.fullmatch(language):
+        raise ValueError("Preferred language must be blank, original or a two-letter code such as de.")
+
+    language_fallback = str(values.get("language_fallback", "on")).strip().lower()
+    if language_fallback not in ("off", "on"):
+        raise ValueError("Language fallback must be on or off.")
+
     local_bypass = str(values.get("auth_local_bypass", cfg("auth_local_bypass"))).strip().lower()
     if local_bypass not in ("off", "on"):
         raise ValueError("Skip the login on the local network must be on or off.")
@@ -573,6 +585,8 @@ def validate_settings_scalars(values):
         "max_concurrent_downloads": max_downloads,
         "watch_interval_minutes": watch_interval,
         "season_fallback": season_fallback,
+        "preferred_language": language,
+        "language_fallback": language_fallback,
         "youtube_search": youtube_search,
         "only_monitored": only_monitored,
         "auth_local_bypass": local_bypass,
@@ -1335,17 +1349,49 @@ def score_candidate(video, preferred_terms):
     return score, matched
 
 
+LANGUAGE_CODE = re.compile(r"[a-z]{2}")
+# TMDB marks Cantonese titles "cn" but tags their Chinese videos "zh", so either one means both.
+CHINESE_CODES = ("zh", "cn")
+
+
+def preferred_language():
+    """"" (no preference), "original" or a two-letter code."""
+    value = str(cfg("preferred_language") or "").strip().lower()
+    return value if value == "original" or LANGUAGE_CODE.fullmatch(value) else ""
+
+
+def language_required():
+    """A language is chosen and other languages are not acceptable."""
+    return bool(preferred_language()) and str(cfg("language_fallback")).strip().lower() == "off"
+
+
+def original_language(details):
+    code = str((details or {}).get("original_language") or "").strip().lower()
+    return code if LANGUAGE_CODE.fullmatch(code) else ""
+
+
+def wanted_languages(details=None):
+    """Video language codes that satisfy the preference; empty when there is none to satisfy."""
+    code = preferred_language()
+    if code == "original":
+        code = original_language(details)
+    if code in CHINESE_CODES:
+        return CHINESE_CODES
+    return (code,) if code else ()
+
+
 def tmdb_video_languages(tmdb_id, media_type, details=None):
     """Languages to request from TMDB /videos.
 
     Without include_video_language TMDB only returns English videos, which
     misses most trailers for anime and other non-English titles. Always ask
-    for English, the title's original language and untagged (null) videos.
+    for English, the title's original language, the preferred one and untagged
+    (null) videos. TMDB ignores everything after the fifth entry, so keep this short.
     """
-    languages = ["en"]
-    original = str((details or {}).get("original_language") or "").strip().lower()
-    if re.fullmatch(r"[a-z]{2}", original) and original not in languages:
-        languages.append(original)
+    languages = []
+    for code in ("en", original_language(details), *wanted_languages(details)):
+        if code and code not in languages:
+            languages.append(code)
     languages.append("null")
     return languages
 
@@ -1448,11 +1494,15 @@ def fetch_and_score(tmdb_id, media_type, info=None):
     all_videos = data.get("results", [])
     results = youtube_trailers(all_videos)
     info["source"] = "show" if media_type == "tv" else "movie"
-    from_season = False
+    wanted = wanted_languages(details)
+
+    def acceptable(video):
+        return not wanted or video.get("iso_639_1") in wanted
 
     # Long-running shows often have no show-level trailer on TMDB; the
-    # trailers are attached to individual seasons instead.
-    if media_type == "tv" and not results:
+    # trailers are attached to individual seasons instead. The seasons are also
+    # where to look when the show has none in the preferred language.
+    if media_type == "tv" and not any(acceptable(v) for v in results):
         checked = []
         for season_number in tv_fallback_seasons(details):
             checked.append(season_number)
@@ -1465,10 +1515,13 @@ def fetch_and_score(tmdb_id, media_type, info=None):
                 continue
             season_videos = season_data.get("results", [])
             all_videos = all_videos + season_videos
-            results = youtube_trailers(season_videos)
-            if results:
+            found = [{**v, "season": season_number} for v in youtube_trailers(season_videos)]
+            if found and not results:
+                results = found
                 info["source"] = f"season {season_number}"
-                from_season = True
+            else:
+                results = results + [v for v in found if wanted and acceptable(v)]
+            if any(acceptable(v) for v in results):
                 break
         info["seasons_checked"] = checked
 
@@ -1508,7 +1561,7 @@ def fetch_and_score(tmdb_id, media_type, info=None):
             # a specific season are season trailers by design.
             later = (
                 later_season_in_name(name)
-                if media_type == "tv" and not from_season else 0
+                if media_type == "tv" and not video.get("season") else 0
             )
             scored.append({
                 "score": score,
@@ -1518,15 +1571,24 @@ def fetch_and_score(tmdb_id, media_type, info=None):
                 "official": bool(video.get("official", False)),
                 "language": video.get("iso_639_1") or "",
                 "later_season": later,
+                "preferred": video.get("iso_639_1") in wanted,
+                "season": video.get("season", 0),
                 "matched_terms": matched
             })
 
-    # Spoiler-free first, then score; equal scores prefer full trailers,
-    # then official, then English. Later-season trailers stay usable when
-    # nothing else exists.
+    if language_required():
+        if preferred_language() == "original" and not wanted:
+            info["error"] = "could not look up the title's original language"
+        info["other_language"] = sum(1 for item in scored if not item["preferred"])
+        scored = [item for item in scored if item["preferred"]]
+
+    # Spoiler-free first, then the preferred language, then score; equal scores
+    # prefer full trailers, then official, then English. Later-season trailers
+    # stay usable when nothing else exists.
     scored.sort(
         key=lambda item: (
             not item.get("later_season"),
+            item["preferred"],
             item["score"],
             item.get("type") == "Trailer",
             item.get("official", False),
@@ -3150,7 +3212,9 @@ def handle_grab(title, year, tmdb_id, media_type, folder_path, dry_run=False,
     scored, excluded = fetch_and_score(tmdb_id, media_type, fetch_info)
     searched = False
 
-    if not scored and youtube_search_enabled() and not fetch_info.get("error"):
+    # A search result's language is unknown, so it cannot satisfy a required one.
+    can_search = youtube_search_enabled() and not language_required()
+    if not scored and can_search and not fetch_info.get("error"):
         scored = youtube_search_candidates(title, year, media_type, search_info)
         searched = True
 
@@ -3158,6 +3222,14 @@ def handle_grab(title, year, tmdb_id, media_type, folder_path, dry_run=False,
         langs = ", ".join(fetch_info.get("languages", ["en"]))
         if fetch_info.get("error"):
             reason = f"TMDB request failed: {fetch_info['error']}"
+        elif fetch_info.get("other_language"):
+            chosen = preferred_language()
+            chosen = ("the original language" if chosen == "original"
+                      else f"the preferred language ({chosen})")
+            reason = (
+                f"TMDB has no usable trailer or teaser in {chosen}, and no fallback is "
+                f"set ({fetch_info['other_language']} in other languages)."
+            )
         elif not fetch_info.get("trailer_count"):
             seasons = fetch_info.get("seasons_checked") or []
             season_note = (
@@ -3182,7 +3254,13 @@ def handle_grab(title, year, tmdb_id, media_type, folder_path, dry_run=False,
                     f" YouTube search found nothing suitable "
                     f"({search_info.get('search_rejected', 0)} result(s) rejected)."
                 )
-        reason += " Use Force with a YouTube ID."
+        if fetch_info.get("other_language"):
+            reason += (
+                " Use Manual with a YouTube link, or change the fallback "
+                "under Settings → Behavior."
+            )
+        else:
+            reason += " Use Manual with a YouTube link."
 
         if not dry_run:
             notify(
@@ -3229,7 +3307,7 @@ def handle_grab(title, year, tmdb_id, media_type, folder_path, dry_run=False,
     if (
         not result["ok"]
         and not searched
-        and youtube_search_enabled()
+        and can_search
         and all(video_is_gone(a["error"]) for a in attempts)
     ):
         searched = True
@@ -3255,9 +3333,8 @@ def handle_grab(title, year, tmdb_id, media_type, folder_path, dry_run=False,
             channel = best.get("channel") or "unknown channel"
             notes.append(f"found via YouTube search ('{search_info.get('search_query', '')}', {channel})")
         notes.append(f"language: {language_label(best)}")
-        season_source = str(fetch_info.get("source", ""))
-        if not via_search and season_source.startswith("season "):
-            notes.append(f"trailer from {season_source} of the show")
+        if best.get("season"):
+            notes.append(f"trailer from season {best['season']} of the show")
         if skipped:
             notes.append(
                 f"skipped {len(skipped)} unavailable: "
@@ -3336,7 +3413,7 @@ def handle_grab(title, year, tmdb_id, media_type, folder_path, dry_run=False,
                 if not search_info.get("search_error")
                 else f" YouTube search failed: {search_info['search_error']}"
             )
-        detail += " Use Force with a YouTube ID."
+        detail += " Use Manual with a YouTube link."
     else:
         detail = result["error"]
 
@@ -3360,7 +3437,7 @@ def handle_grab(title, year, tmdb_id, media_type, folder_path, dry_run=False,
         f"❌ Trailer failed — {title} ({year})",
         (
             f"All {len(attempts)} trailer(s) tried are unavailable on YouTube. "
-            "Use Force with a YouTube ID."
+            "Use Manual with a YouTube link."
             if all_gone else
             "yt-dlp failed. Check Activity or container logs for details."
         ),
@@ -4130,6 +4207,7 @@ PUBLIC_SETTING_KEYS = (
     "media_root", "preferred_terms", "excluded_terms", "trailer_folder",
     "filename_template", "video_quality", "container", "max_concurrent_downloads",
     "watch_interval_minutes", "youtube_search", "season_fallback", "only_monitored",
+    "preferred_language", "language_fallback",
     "notify_success", "notify_failure", "activity_retention_days", "auth_local_bypass",
 )
 SECRET_SETTING_KEYS = ("tmdb_api_key", "discord_webhook_url")
