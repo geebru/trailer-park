@@ -532,9 +532,13 @@
 }
 
 .trailer-row__details {
-  font-size: var(--text-sm);
-  line-height: var(--lh-sm);
-  color: var(--text-soft);
+  font-size: var(--text-xs);
+  line-height: 1rem;
+  color: var(--text-muted);
+}
+
+.trailer-row__details>span:not(.trailer-row__warnings) {
+  font-family: var(--font-mono);
 }
 
 .trailer-row__details>*+*::before {
