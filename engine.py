@@ -139,6 +139,7 @@ DEFAULT_SETTINGS = {
     "preferred_language": os.environ.get("PREFERRED_LANGUAGE", ""),
     # When TMDB has nothing in that language, take another one (on) or leave the title missing (off).
     "language_fallback": os.environ.get("LANGUAGE_FALLBACK", "on"),
+    "subtitle_language": os.environ.get("SUBTITLE_LANGUAGE", ""),
     # TV shows with no show-level trailer: off | first | latest season.
     "season_fallback": os.environ.get("SEASON_FALLBACK", "first"),
     # Search YouTube directly when TMDB has no usable trailer: off | on.
@@ -568,6 +569,10 @@ def validate_settings_scalars(values):
     if language_fallback not in ("off", "on"):
         raise ValueError("Language fallback must be on or off.")
 
+    subtitles = str(values.get("subtitle_language", "")).strip().lower()
+    if subtitles and not LANGUAGE_CODE.fullmatch(subtitles):
+        raise ValueError("Subtitle language must be blank or a two-letter code such as de.")
+
     local_bypass = str(values.get("auth_local_bypass", cfg("auth_local_bypass"))).strip().lower()
     if local_bypass not in ("off", "on"):
         raise ValueError("Skip the login on the local network must be on or off.")
@@ -587,6 +592,7 @@ def validate_settings_scalars(values):
         "season_fallback": season_fallback,
         "preferred_language": language,
         "language_fallback": language_fallback,
+        "subtitle_language": subtitles,
         "youtube_search": youtube_search,
         "only_monitored": only_monitored,
         "auth_local_bypass": local_bypass,
@@ -2248,6 +2254,64 @@ def pace_batch_download():
     return wait_unless_cancelled(start - now)
 
 
+# ── Subtitles ─────────────────────────────────────────────────────────────
+
+# ffmpeg tags subtitle tracks with three-letter codes; others are passed through as they are.
+SUBTITLE_TAGS = {
+    "cs": "ces", "da": "dan", "de": "deu", "en": "eng", "es": "spa", "fi": "fin", "fr": "fra",
+    "hi": "hin", "hu": "hun", "it": "ita", "ja": "jpn", "ko": "kor", "nl": "nld", "no": "nor",
+    "pl": "pol", "pt": "por", "ru": "rus", "sv": "swe", "tr": "tur", "zh": "zho",
+}
+
+
+def subtitle_language():
+    """"" (off) or a two-letter code."""
+    value = str(cfg("subtitle_language") or "").strip().lower()
+    return value if LANGUAGE_CODE.fullmatch(value) else ""
+
+
+def add_subtitles(yt_id, video_path, temp_base, ext, cookie_args):
+    """Embed the uploader's captions in the chosen language, when the video has them.
+
+    Never fails a download. Returns (path of the file to keep, note for Activity). Automatic and
+    auto-translated captions are not used: without --write-auto-subs yt-dlp skips them.
+    """
+    language = subtitle_language()
+    if not language:
+        return video_path, ""
+
+    # YouTube writes Norwegian as "no" or "nb", and adds regions or track ids ("de-DE-abc123").
+    codes = "no|nb" if language == "no" else language
+    failed = (video_path, f"subtitles ({language}) could not be added")
+    try:
+        fetch = subprocess.run(
+            [ytdlp_binary(), "--skip-download", "--write-subs", "--sub-langs", f"({codes})(-.*)?",
+             "--sub-format", "vtt/best", "--no-playlist", *cookie_args,
+             "-o", f"{temp_base}.subs.%(ext)s", f"https://www.youtube.com/watch?v={yt_id}"],
+            capture_output=True, text=True, errors="replace", timeout=90)
+        tracks = glob.glob(f"{glob.escape(temp_base)}.subs.*.*")
+        if not tracks:
+            if fetch.returncode != 0:
+                log_step(short_ytdlp_error(fetch.stderr), level=logging.WARNING)
+                return failed
+            return video_path, f"no {language} subtitles on this video"
+        # "de" before "de-DE-…", so a plain track wins over a regional one.
+        track = min(tracks, key=lambda path: (len(path), path))
+        muxed = f"{temp_base}.muxed.{ext}"
+        subprocess.run(
+            ["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", video_path, "-i", track,
+             "-map", "0", "-map", "1:0", "-c", "copy", "-c:s", "mov_text" if ext == "mp4" else "srt",
+             "-metadata:s:s:0", f"language={SUBTITLE_TAGS.get(language, language)}",
+             "-disposition:s:0", "default", muxed],
+            capture_output=True, check=True, timeout=120)
+        if os.path.getsize(muxed) <= 0:
+            return failed
+        return muxed, f"added {language} subtitles"
+    except (OSError, subprocess.SubprocessError) as e:
+        log_step(f"Subtitles failed: {e}", level=logging.WARNING)
+        return failed
+
+
 def download(yt_id, out_path_noext):
     """Download, retrying failures that may be temporary."""
     cancelled = {"ok": False, "cancelled": True, "duration": 0, "error": "Cancelled."}
@@ -2396,6 +2460,12 @@ def download_with(yt_id, out_path_noext, cookie_args):
             "error": "yt-dlp reported success but no output file was found."
         }
 
+    new_file, subtitles = add_subtitles(yt_id, new_file, temp_base, ext, cookie_args)
+    if subtitles:
+        log_step(subtitles[0].upper() + subtitles[1:] + ".")
+    if job_cancelled():
+        return cancelled_result()
+
     # Replace only the expected trailer target. Never delete unrelated MKV
     # files from the directory (important if TRAILER_FOLDER is blank or the
     # user keeps other extras beside the trailer). os.replace() is atomic on
@@ -2407,7 +2477,7 @@ def download_with(yt_id, out_path_noext, cookie_args):
     os.replace(new_file, target_path)
     cleanup_temp_files(temp_base)
 
-    return {"ok": True, "duration": duration, "error": "", "path": target_path}
+    return {"ok": True, "duration": duration, "error": "", "path": target_path, "subtitles": subtitles}
 
 
 # ── Arr library model ─────────────────────────────────────────────────────
@@ -3333,6 +3403,8 @@ def handle_grab(title, year, tmdb_id, media_type, folder_path, dry_run=False,
             channel = best.get("channel") or "unknown channel"
             notes.append(f"found via YouTube search ('{search_info.get('search_query', '')}', {channel})")
         notes.append(f"language: {language_label(best)}")
+        if result.get("subtitles"):
+            notes.append(result["subtitles"])
         if best.get("season"):
             notes.append(f"trailer from season {best['season']} of the show")
         if skipped:
@@ -3565,6 +3637,7 @@ def _force_item(item, library, yt_id, trigger):
             "duration": result["duration"],
             "detail": "Forced YouTube trailer downloaded."
             + (f" Removed old: {', '.join(removed)}." if removed else "")
+            + (f" Subtitles: {result['subtitles']}." if result.get("subtitles") else "")
         })
 
         notify(
@@ -4207,7 +4280,7 @@ PUBLIC_SETTING_KEYS = (
     "media_root", "preferred_terms", "excluded_terms", "trailer_folder",
     "filename_template", "video_quality", "container", "max_concurrent_downloads",
     "watch_interval_minutes", "youtube_search", "season_fallback", "only_monitored",
-    "preferred_language", "language_fallback",
+    "preferred_language", "language_fallback", "subtitle_language",
     "notify_success", "notify_failure", "activity_retention_days", "auth_local_bypass",
 )
 SECRET_SETTING_KEYS = ("tmdb_api_key", "discord_webhook_url")

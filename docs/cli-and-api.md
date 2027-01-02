@@ -158,7 +158,7 @@ A batch has `id`, `scope`, `status` (`running`, `finished`, `cancelled`), `total
 
 `GET /api/settings` returns:
 
-- `settings`: `media_root`, `trailer_folder`, `filename_template`, `preferred_terms`, `excluded_terms`, `video_quality`, `container`, `max_concurrent_downloads`, `watch_interval_minutes`, `season_fallback`, `preferred_language` (blank, `original` or a two-letter code), `language_fallback` (`on`, `off`), `youtube_search`, `only_monitored`, `notify_success`, `notify_failure`, `activity_retention_days`, `auth_local_bypass`. All values are strings.
+- `settings`: `media_root`, `trailer_folder`, `filename_template`, `preferred_terms`, `excluded_terms`, `video_quality`, `container`, `max_concurrent_downloads`, `watch_interval_minutes`, `season_fallback`, `preferred_language` (blank, `original` or a two-letter code), `language_fallback` (`on`, `off`), `subtitle_language` (blank or a two-letter code), `youtube_search`, `only_monitored`, `notify_success`, `notify_failure`, `activity_retention_days`, `auth_local_bypass`. All values are strings.
 - `configured`: `tmdb`, `discord`.
 - `auth`: `password`, `password_from_env`, `api_token`, `api_token_from_env`, `min_password_length`.
 - `connections`: each [connection object](#connection-object).

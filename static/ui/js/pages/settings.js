@@ -368,13 +368,18 @@ export function mount(container, { query, navigate }) {
     const preferred = selectInput(LANGUAGES, draft.preferred_language, (v) => { setDraft("preferred_language", v); otherField.hidden = !v; });
     // Only means something once there is a preferred language.
     otherField.hidden = !draft.preferred_language;
-    return h("div", { class: "grid2" }, field("Preferred language", "", preferred.el, preferred.id), otherField);
+    // Subtitles need a language, so the list starts after "No preference" and "Original language".
+    const subtitles = selectInput([["", "Off"], ...LANGUAGES.slice(2)], draft.subtitle_language, (v) => setDraft("subtitle_language", v));
+    return h("div", { class: "stack" },
+      h("div", { class: "grid2" }, field("Preferred language", "", preferred.el, preferred.id), otherField),
+      h("div", { class: "narrow" },
+        field("Subtitles", "Added only when the video’s uploader provides them.", subtitles.el, subtitles.id)));
   }
   function behavior() {
     return h("div", { class: "stack stack--loose" },
       group("Keywords", "Trailer titles are scored against these words to pick the best match.",
         h("div", { class: "grid2" }, termEditor("preferred_terms", "Positive keywords", "success", "Increase score"), termEditor("excluded_terms", "Negative keywords", "danger", "Reduce score"))),
-      group("Language", "Which language the trailer should be in.", language()),
+      group("Language", "Which language the trailer and its subtitles should be in.", language()),
       group("Fallbacks", "What to try when TMDB has no suitable trailer for a title.",
         seasonFallback(), youtubeSearch()));
   }

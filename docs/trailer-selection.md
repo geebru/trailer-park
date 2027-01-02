@@ -31,6 +31,12 @@ Changing the setting does not touch trailers you already have; **Replace** picks
 
 Downloads go to a temporary file and replace an existing trailer only after they succeed.
 
+## Subtitles
+
+**Settings → Behavior → Subtitles** (`SUBTITLE_LANGUAGE`, a two-letter code, for the first start) is **Off** by default. With a language chosen, each download also embeds the captions the video's uploader provides in that language, as a subtitle track marked default, whatever language the trailer is in.
+
+Many trailers have none, and those that do are mostly captioned in the trailer's own language, so this is not a way to translate a trailer. Automatic and auto-translated captions are not used. Subtitles do not change which trailer is picked, and missing or failed ones never fail the download; Activity says what happened. Trailers you already have are not touched, and `scripts/trailer-park.sh` adds none.
+
 ## Retries
 
 A download that fails for a reason that may pass (rate limiting, a server error, a dropped or timed-out connection) is tried again after 10 seconds and once more after 30. An unavailable video, a bot check or a disk problem is not retried. **Cancel** works during the wait.
