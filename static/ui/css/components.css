@@ -636,8 +636,14 @@
   color: var(--info-text);
 }
 
+.joblog__line--warning {
+  color: var(--warning-text);
+  font-weight: 700;
+}
+
 .joblog__line--err,
-.joblog__line--stderr {
+.joblog__line--stderr,
+.joblog__line--error {
   color: var(--danger-text);
 }
 

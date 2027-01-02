@@ -62,7 +62,7 @@ class Job:
         self._last_progress_logged = -100.0
 
     # ── sink interface used by engine.log_step / download ────────────────
-    def line(self, stream, text):
+    def line(self, stream, text, level="info"):
         match = E.PROGRESS_RE.match(text) if stream == "yt-dlp" else None
         with _lock:
             if match:
@@ -73,7 +73,8 @@ class Job:
                     return
                 self._last_progress_logged = pct
             self.last_seq += 1
-            self.lines.append({"seq": self.last_seq, "ts": _now(), "stream": stream, "text": text})
+            self.lines.append({"seq": self.last_seq, "ts": _now(), "stream": stream,
+                               "level": level, "text": text})
 
     def is_cancelled(self):
         return self.cancel_requested

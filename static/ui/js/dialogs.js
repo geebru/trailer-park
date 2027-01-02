@@ -60,7 +60,7 @@ export function openJob(jobSummary, { manual = false, onDone } = {}) {
     if (!lines.length) return;
     const near = logEl.scrollHeight - logEl.scrollTop - logEl.clientHeight < 40;
     for (const l of lines) {
-      logEl.append(h("span", { class: `joblog__line joblog__line--${l.stream}` }, l.text, "\n"));
+      logEl.append(h("span", { class: `joblog__line joblog__line--${l.stream} joblog__line--${l.level}` }, l.text, "\n"));
     }
     if (near) logEl.scrollTop = logEl.scrollHeight;
   }

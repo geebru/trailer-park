@@ -99,7 +99,7 @@ Both return 202 `{"job": ...}`. Only one job can be active per title: 409 `job_a
 | Request | Returns |
 |---|---|
 | `GET /api/jobs` | `{"jobs": [...]}`, newest first; `?active=1` for queued and running only |
-| `GET /api/jobs/<id>?after=<seq>` | the job, plus `lines` after `seq` (each `seq`, `ts`, `stream`, `text`) and `truncated` (older lines were dropped) |
+| `GET /api/jobs/<id>?after=<seq>` | the job, plus `lines` after `seq` (each `seq`, `ts`, `stream`, `level` (`info`, `warning` or `error`), `text`) and `truncated` (older lines were dropped) |
 | `POST /api/jobs/<id>/cancel` | 202 `{"job": ...}`, or 409 `not_active` |
 
 A job has `id`, `kind` (`grab`, `replace`, `force`), `item_key`, `connection_id`, `item_id`, `title` (with the year), `status` (`queued`, `running`, `succeeded`, `failed`, `cancelled`), `progress` (0 to 100, or `null`), `result`, `batch_id`, `created_at`, `started_at`, `finished_at`, `cancel_requested` and `last_seq`. `result` is `null` until the job ends, then has `outcome` (such as `downloaded`, `exists` or `cancelled`), with `saved_to` and `trailer` for a download and `message` for a failure.

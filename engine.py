@@ -1365,6 +1365,12 @@ def language_required():
     return bool(preferred_language()) and str(cfg("language_fallback")).strip().lower() == "off"
 
 
+def preferred_language_label():
+    chosen = preferred_language()
+    return ("the original language" if chosen == "original"
+            else f"the preferred language ({chosen})")
+
+
 def original_language(details):
     code = str((details or {}).get("original_language") or "").strip().lower()
     return code if LANGUAGE_CODE.fullmatch(code) else ""
@@ -2117,7 +2123,7 @@ def log_step(text, stream="app", level=logging.INFO):
         log.log(level, text)
     sink = current_sink()
     if sink:
-        sink.line(stream, text)
+        sink.line(stream, text, logging.getLevelName(level).lower())
 
 
 class JobCancelled(Exception):
@@ -3163,6 +3169,14 @@ def try_candidates(candidates, out, attempts):
     result, best = None, None
     for candidate in candidates[:MAX_CANDIDATE_ATTEMPTS]:
         best = candidate
+        if preferred_language() and not candidate.get("preferred"):
+            language = language_label(candidate)
+            if language in ("unknown", "untagged"):
+                language = "an unknown language"
+            log_step(
+                level=logging.WARNING,
+                text=f"Not in {preferred_language_label()}: falling back to a trailer in {language}."
+            )
         log_step(
             f"Trying {candidate['name']} ({candidate['key']}, "
             f"language: {language_label(candidate)})"
@@ -3223,11 +3237,8 @@ def handle_grab(title, year, tmdb_id, media_type, folder_path, dry_run=False,
         if fetch_info.get("error"):
             reason = f"TMDB request failed: {fetch_info['error']}"
         elif fetch_info.get("other_language"):
-            chosen = preferred_language()
-            chosen = ("the original language" if chosen == "original"
-                      else f"the preferred language ({chosen})")
             reason = (
-                f"TMDB has no usable trailer or teaser in {chosen}, and no fallback is "
+                f"TMDB has no usable trailer or teaser in {preferred_language_label()}, and no fallback is "
                 f"set ({fetch_info['other_language']} in other languages)."
             )
         elif not fetch_info.get("trailer_count"):
