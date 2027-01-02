@@ -105,6 +105,20 @@ class PreferredLanguage(unittest.TestCase):
             ["Not in the preferred language (nl): falling back to a trailer in en."])
         self.assertIn("an unknown language", warnings("original", {"via_search": True})[0])
 
+    def test_downloaded_trailer_is_compared_with_the_preference(self):
+        def check(preference, **record):
+            with mock.patch.dict(E.SETTINGS, {"preferred_language": preference}):
+                return E.trailer_language(record)
+
+        self.assertEqual(check("", language="en"), ("en", None))
+        self.assertEqual(check("nl", language="nl"), ("nl", True))
+        self.assertEqual(check("nl", language="en"), ("en", False))
+        self.assertEqual(check("zh", language="cn"), ("cn", True))
+        self.assertEqual(check("original", language="ja", original_language="ja"), ("ja", True))
+        self.assertEqual(check("original", language="en"), ("en", None))
+        for unknown in ("unknown", "untagged", "xx", ""):
+            self.assertEqual(check("nl", language=unknown), (None, None))
+
     def test_settings_validation(self):
         with mock.patch.dict(E.SETTINGS, {"media_root": _config}):
             for value in ("German", "d", "de,en"):

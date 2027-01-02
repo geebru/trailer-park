@@ -32,8 +32,13 @@ def is_ignored(snap, ignored):
     return snap["presence"] == "missing" and E.ignored_key(snap["connection_id"], snap["id"]) in ignored
 
 
-def public(snap, ignored=()):
-    return {**{k: snap[k] for k in PUBLIC_FIELDS}, "ignored": is_ignored(snap, ignored)}
+def public(snap, ignored=(), metadata=None):
+    record = None
+    if metadata and snap["primary_file"]:
+        record = metadata.get(os.path.realpath(os.path.join(snap["folder"], snap["primary_file"])))
+    language, match = E.trailer_language(record)
+    return {**{k: snap[k] for k in PUBLIC_FIELDS}, "ignored": is_ignored(snap, ignored),
+            "language": language, "language_match": match}
 
 
 def int_arg(name, default, minimum=1):
@@ -125,8 +130,9 @@ def list_items():
         rows.sort(key=lambda s: (s["title"].lower(), s["year"] or 0), reverse=reverse)
 
     start = (page - 1) * per_page
+    metadata = E.load_trailer_metadata()
     return jsonify({
-        "items": [public(s, ignored) for s in rows[start:start + per_page]],
+        "items": [public(s, ignored, metadata) for s in rows[start:start + per_page]],
         "page": page, "per_page": per_page, "total": len(rows),
         "counts": counts, "scan": scan, "errors": errors,
         "filters": {"connections": connections, "roots": roots},
@@ -154,7 +160,7 @@ def _item_detail(connection_id, item_id, snap=None):
     fresh = cache.refresh_item(connection_id, item_id) or snap
     _state, files = E.trailer_state(fresh["folder"], fresh["title"], fresh["year"])
     metadata = E.load_trailer_metadata()
-    return {**public(fresh, E.load_ignored()), "files": [{
+    return {**public(fresh, E.load_ignored(), metadata), "files": [{
         "path": f["name"],
         "size": f["size"],
         "matches": f["matches"],

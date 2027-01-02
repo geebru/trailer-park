@@ -29,6 +29,12 @@ export const number = (n) => Number(n || 0).toLocaleString();
 export const plural = (n, one, many = `${one}s`) => `${number(n)} ${n === 1 ? one : many}`;
 
 /** "http://192.168.1.12:7878/x" -> "192.168.1.12:7878" */
+const languageNames = new Intl.DisplayNames(["en"], { type: "language" });
+/** English name of a TMDB language code. TMDB uses "cn" for Cantonese. */
+export function languageName(code) {
+  return code === "cn" ? "Cantonese" : languageNames.of(code);
+}
+
 export function hostOf(url) {
   try { return new URL(url).host; } catch { return String(url || ""); }
 }

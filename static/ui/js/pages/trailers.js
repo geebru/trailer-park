@@ -1,7 +1,7 @@
 import { h, replace } from "../dom.js";
 import { icon } from "../icons.js";
 import { api } from "../api.js";
-import { number } from "../format.js";
+import { number, languageName } from "../format.js";
 import { store } from "../store.js";
 import { openManual, openFiles, openRename, openGrabAll, openGrabSelected, startJob } from "../dialogs.js";
 import { setDisabled } from "../tip.js";
@@ -245,6 +245,8 @@ export function mount(container, { query, navigate }) {
         : [h("div", { class: "trailer-row__path" }, (item.primary_file || "").replace(/^trailers\//i, "")),
            h("div", { class: "trailer-row__flags" },
              item.file_count === 1 && item.total_size ? h("span", { class: "trailer-row__size" }, bytes(item.total_size)) : null,
+             item.language_match === true ? h("span", { class: "trailer-row__size" }, languageName(item.language)) : null,
+             item.language_match === false ? h("span", { class: "flag tone-warning" }, icon("triangle-exclamation"), languageName(item.language)) : null,
              item.name_differs ? h("span", { class: "flag tone-warning" }, icon("triangle-exclamation"), "Name mismatch") : null,
              item.file_count > 1 ? h("span", { class: "flag tone-info" }, icon("circle-info"), `${item.file_count} files`) : null)]),
       h("div", { class: "trailer-row__actions" }, actionButtons(item)));

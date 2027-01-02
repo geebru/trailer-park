@@ -84,6 +84,8 @@ It returns:
 | `name_differs` | a trailer exists under another name |
 | `file_count`, `total_size`, `primary_file` | the trailer files; `primary_file` is `null` when there are none |
 | `ignored` | you chose to [ignore](using.md) it |
+| `language` | the TMDB language tag of `primary_file`, or `null` when unknown (not downloaded by Trailer Park, Manual, YouTube search) |
+| `language_match` | `true` or `false` against your preferred language; `null` without one, or when it cannot be told |
 
 ### Grab and replace
 

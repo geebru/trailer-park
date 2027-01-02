@@ -27,6 +27,8 @@
 
 Changing the setting does not touch trailers you already have; **Replace** picks again. **Manual** takes any video you give it.
 
+With a preferred language set, **Trailers** shows each trailer's language next to its size, with a warning when it is not yours. Nothing is shown when the language is unknown: Manual grabs, YouTube search results and files Trailer Park did not download.
+
 **YouTube search fallback** (Settings → Behavior, off by default). When TMDB has no usable trailer, or every TMDB trailer is unavailable, Trailer Park searches YouTube for `<title> <year> trailer` (top 15 results, metadata only) and scores the results with the same keywords. A title containing the right year ranks first, which separates an original from a remake with the same name.
 
 Downloads go to a temporary file and replace an existing trailer only after they succeed.

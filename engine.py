@@ -1386,6 +1386,21 @@ def wanted_languages(details=None):
     return (code,) if code else ()
 
 
+def trailer_language(metadata):
+    """(language, match) for a downloaded trailer's record.
+
+    language is TMDB's tag, or None when unknown. match says whether it
+    satisfies the current preference: None without a preference or when it
+    cannot be told.
+    """
+    metadata = metadata if isinstance(metadata, dict) else {}
+    language = str(metadata.get("language") or "")
+    if not LANGUAGE_CODE.fullmatch(language) or language == "xx":
+        return None, None
+    wanted = wanted_languages(metadata)
+    return language, (language in wanted if wanted else None)
+
+
 def tmdb_video_languages(tmdb_id, media_type, details=None):
     """Languages to request from TMDB /videos.
 
@@ -1501,6 +1516,7 @@ def fetch_and_score(tmdb_id, media_type, info=None):
     results = youtube_trailers(all_videos)
     info["source"] = "show" if media_type == "tv" else "movie"
     wanted = wanted_languages(details)
+    info["original_language"] = original_language(details)
 
     def acceptable(video):
         return not wanted or video.get("iso_639_1") in wanted
@@ -3364,6 +3380,7 @@ def handle_grab(title, year, tmdb_id, media_type, folder_path, dry_run=False,
             "score": best["score"],
             "matched_terms": best.get("matched_terms", []),
             "language": language_label(best),
+            "original_language": fetch_info.get("original_language", ""),
             "downloaded_at": utc_now(),
             "download_source": context.get("source", "automatic"),
             "library_id": context.get("library_id", ""),
