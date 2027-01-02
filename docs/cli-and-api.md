@@ -66,7 +66,7 @@ It returns:
 - `errors`: connections that could not be read, each `connection_id` and `message`.
 - `filters`: `connections` (`id`, `name`, `type`) and `roots`.
 
-`GET <item>` returns one title object, freshly scanned, plus `files`: each `path` (relative to the title's folder), `size`, `matches` (the name follows your naming) and `metadata`. `metadata` is `null` for a file Trailer Park did not download, otherwise `youtube_id`, `name`, `score`, `source`, `downloaded_at`, `language`.
+`GET <item>` returns one title object, freshly scanned, plus `files`: each `path` (relative to the title's folder), `size`, `matches` (the name follows your naming), `rename_to` (the path Rename would give it, or `null` when some file already has that name) and `metadata`. `metadata` is `null` for a file Trailer Park did not download, otherwise `youtube_id`, `name`, `score`, `source`, `downloaded_at`, `language`.
 
 `POST /api/library/refresh` (optional `connection`) rescans, and returns 202 `{"ok": true}`.
 

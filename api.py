@@ -160,10 +160,20 @@ def _item_detail(connection_id, item_id, snap=None):
     fresh = cache.refresh_item(connection_id, item_id) or snap
     _state, files = E.trailer_state(fresh["folder"], fresh["title"], fresh["year"])
     metadata = E.load_trailer_metadata()
+
+    def rename_to(f):
+        # Only offered while no file has the configured name, so the rename can succeed.
+        if not fresh["name_differs"]:
+            return None
+        stem = E.target_stem_for(fresh["folder"], fresh["title"], fresh["year"])
+        ext = os.path.splitext(f["path"])[1].lower() or ".mkv"
+        return os.path.relpath(stem + ext, fresh["folder"])
+
     return {**public(fresh, E.load_ignored(), metadata), "files": [{
         "path": f["name"],
         "size": f["size"],
         "matches": f["matches"],
+        "rename_to": rename_to(f),
         "metadata": _file_metadata(metadata.get(os.path.realpath(f["path"]))),
     } for f in files]}
 

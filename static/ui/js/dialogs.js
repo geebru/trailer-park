@@ -172,6 +172,7 @@ export function openFiles(item, { onChange } = {}) {
       h("div", { class: "file__icon" }, icon("file-video")),
       h("div", { class: "file__main" },
         h("div", { class: "file__name mono" }, f.path),
+        f.rename_to ? h("div", { class: "file__name mono muted" }, `→ ${f.rename_to}`) : null,
         h("div", { class: "file__meta" }, h("span", { class: "mono muted" }, bytes(f.size)),
           h("span", { class: `status ${f.metadata ? "status--success" : ""}` }, f.metadata ? "Downloaded by Trailer Park" : "Found on disk"),
           f.matches ? null : h("span", { class: "flag tone-warning" }, icon("triangle-exclamation"), "Name mismatch"))),
